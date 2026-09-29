@@ -1,5 +1,5 @@
 /** @param {NS} ns **/
-import { settings, getItem, setItem, localeHHMMSS, createUUID } from './src/common.js'
+import { settings, getItem, setItem, localeHHMMSS, createUUID } from './common.js'
 
 function getAllStocks(ns) {
   // make a lookup table of all stocks and all their properties

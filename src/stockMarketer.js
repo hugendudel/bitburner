@@ -21,7 +21,7 @@ function tendStocks(ns) {
     const totalValue = portfolioValue + cashValue;
     c.ounter += 1
     if (c.ounter == 49) {
-        ns.tprint(`Net worth: ${ns.nFormat(totalValue, "$0.000a")} = ${ns.nFormat(portfolioValue, "$0.0a")} stocks + ${ns.nFormat(cashValue, "$0.0a")} cash`);
+        ns.tprint(`Net worth: ${ns.format.number(totalValue)} = ${ns.format.number(portfolioValue)} stocks + ${ns.format.number(cashValue)} cash`);
         c.ounter = 0;
     }
 }
@@ -90,9 +90,9 @@ function sellStocks(ns, stocksToSell) {
                 const saleCost = stock.sharesAvgPrice * stock.shares;
                 const saleProfit = saleTotal - saleCost;
                 stock.shares = 0;
-                ns.tprint(`Sold ${stock.summary} stock for ${ns.nFormat(saleProfit, "$0.0a")} profit`);
+                ns.tprint(`Sold ${stock.summary} stock for ${ns.format.number(saleProfit)} profit`);
                 totalprofit += saleProfit;
-                ns.tprint(`Total Stock Profits Since ${startTime}: ${ns.nFormat(totalprofit, "$0.0a")}`);
+                ns.tprint(`Total Stock Profits Since ${startTime}: ${ns.format.number(totalprofit)}`);
             }
         }
     }
@@ -128,7 +128,7 @@ function buyStocks(ns, stocksToBuy) {
             const boughtTotal = boughtPrice * numShares;
             transactions += 1;
             stock.shares += numShares;
-            ns.tprint(`Bought ${ns.nFormat(boughtTotal, "$0.0a")} of ${stock.summary}`);
+            ns.tprint(`Bought ${ns.format.number(boughtTotal)} of ${stock.summary}`);
         }
     }
 }

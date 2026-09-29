@@ -9,9 +9,8 @@ function sellShorts(ns, stockSymbol) {
 
   if (shortSellValue) {
     ns.print(
-      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesShort} shorts for ${ns.nFormat(shortSellValue, '$0.000a')}. Profit: ${ns.nFormat(
-        stockInfo.sharesLong * (stockInfo.avgPriceShort - shortSellValue) - 2 * commission,
-        '$0.000a'
+      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesShort} shorts for ${ns.format.number(shortSellValue)}. Profit: ${ns.format.number(
+        stockInfo.sharesLong * (stockInfo.avgPriceShort - shortSellValue) - 2 * commission
       )}`
     )
   }
@@ -23,9 +22,8 @@ function sellLongs(ns, stockSymbol) {
 
   if (longSellValue) {
     ns.print(
-      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesLong} longs for ${ns.nFormat(longSellValue, '$0.000a')}. Profit: ${ns.nFormat(
-        stockInfo.sharesLong * (longSellValue - stockInfo.avgPriceLong) - 2 * commission,
-        '$0.000a'
+      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesLong} longs for ${ns.format.number(longSellValue)}. Profit: ${ns.format.number(
+        stockInfo.sharesLong * (longSellValue - stockInfo.avgPriceLong) - 2 * commission
       )}`
     )
   }

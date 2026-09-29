@@ -16,9 +16,8 @@ function sellShorts(ns, stockSymbol) {
   if (shortSellValue) {
     corpus += stockInfo.sharesShort * (stockInfo.avgPriceShort - shortSellValue) - 2 * commission
     ns.print(
-      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesShort} shorts for ${ns.nFormat(shortSellValue, '$0.000a')}. Profit: ${ns.nFormat(
-        stockInfo.sharesLong * (stockInfo.avgPriceShort - shortSellValue) - 2 * commission,
-        '$0.000a'
+      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesShort} shorts for ${ns.format.number(shortSellValue)}. Profit: ${ns.format.number(
+        stockInfo.sharesLong * (stockInfo.avgPriceShort - shortSellValue) - 2 * commission
       )}`
     )
   }
@@ -31,9 +30,8 @@ function sellLongs(ns, stockSymbol) {
   if (longSellValue) {
     corpus += stockInfo.sharesLong * (longSellValue - stockInfo.avgPriceLong) - 2 * commission
     ns.print(
-      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesLong} longs for ${ns.nFormat(longSellValue, '$0.000a')}. Profit: ${ns.nFormat(
-        stockInfo.sharesLong * (longSellValue - stockInfo.avgPriceLong) - 2 * commission,
-        '$0.000a'
+      `[${localeHHMMSS()}][${stockSymbol}] Sold ${stockInfo.sharesLong} longs for ${ns.format.number(longSellValue)}. Profit: ${ns.format.number(
+        stockInfo.sharesLong * (longSellValue - stockInfo.avgPriceLong) - 2 * commission
       )}`
     )
   }
@@ -93,8 +91,8 @@ function buyNewShares(ns, stockSymbol) {
     }
 
     if (sharesToBuy) {
-      const invested = ns.nFormat(buyValue * sharesToBuy, '$0.000a')
-      ns.print(`[${localeHHMMSS()}][${stockSymbol}] Bought ${sharesToBuy} ${shareType} for ${ns.nFormat(buyValue, '$0.000a')} each. Invested: ${invested}`)
+      const invested = ns.format.number(buyValue * sharesToBuy)
+      ns.print(`[${localeHHMMSS()}][${stockSymbol}] Bought ${sharesToBuy} ${shareType} for ${ns.format.number(buyValue)} each. Invested: ${invested}`)
     }
   }
 }
@@ -148,8 +146,8 @@ export async function main(ns) {
 
   while (true) {
     ns.clearLog()
-    ns.print(`[${localeHHMMSS()}] Tick counter: ${tickCounter}, corpus: ${ns.nFormat(corpus, '$0.000a')}`)
-    ns.print(`[${localeHHMMSS()}] Starting corpus: ${ns.nFormat(startingCorpus, '$0.000a')}`)
+    ns.print(`[${localeHHMMSS()}] Tick counter: ${tickCounter}, corpus: ${ns.format.number(corpus)}`)
+    ns.print(`[${localeHHMMSS()}] Starting corpus: ${ns.format.number(startingCorpus)}`)
 
     stockSymbols.sort((a, b) => {
       const stockA = getStockInfo(ns, a)
@@ -174,7 +172,7 @@ export async function main(ns) {
     stockSymbols.forEach((stockSymbol) => buyNewShares(ns, stockSymbol))
     await ns.asleep(5)
 
-    ns.print(`[${localeHHMMSS()}] After transactions: corpus: ${ns.nFormat(corpus, '$0.000a')}`)
+    ns.print(`[${localeHHMMSS()}] After transactions: corpus: ${ns.format.number(corpus)}`)
     await ns.asleep(3500)
     tickCounter++
   }
