@@ -35,7 +35,7 @@ export async function main(ns) {
     throw new Error('Run the script from home')
   }
 
-  const serverMap = getItem(settings().keys.serverMap)
+  const serverMap = getItem(settings.keys.serverMap)
 
   if (serverToFind) {
     if (Object.keys(serverMap.servers).includes(serverToFind)) {

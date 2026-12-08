@@ -6,7 +6,6 @@ function getAllStocks(ns) {
   const stockSymbols = ns.stock.getSymbols();
   const stocks = {};
   for (const symbol of stockSymbols) {
-
     const pos = ns.stock.getPosition(symbol);
     const stock = {
       symbol: symbol,
@@ -46,8 +45,6 @@ function upgrade_lowest_core(ns) {
 
   let upgrade_cost = ns.hacknet.getCoreUpgradeCost(lowest_node_index, 1)
   let player_money = ns.getPlayer().money
-  //let total_cash_savings = (getPortfolioValue(getAllStocks(ns)) + player_money) * 0.2
-  //if (upgrade_cost < player_money && (player_money - upgrade_cost) > total_cash_savings) {
   if (upgrade_cost < player_money) {
     ns.hacknet.upgradeCore(lowest_node_index, 1)
     ns.tprint(`[${localeHHMMSS()}] Upgraded ${lowest_node_index} core`)
@@ -68,8 +65,6 @@ function upgrade_lowest_ram(ns) {
 
   let upgrade_cost = ns.hacknet.getRamUpgradeCost(lowest_node_index, 1)
   let player_money = ns.getPlayer().money
-  //let total_cash_savings = (getPortfolioValue(getAllStocks(ns)) + player_money) * 0.2
-  //if (upgrade_cost < player_money && (player_money - upgrade_cost) > total_cash_savings) {
   if (upgrade_cost < player_money) {
     ns.hacknet.upgradeRam(lowest_node_index, 1)
     ns.tprint(`[${localeHHMMSS()}] Upgraded ${lowest_node_index} ram`)
@@ -90,8 +85,6 @@ function upgrade_lowest_level(ns) {
 
   let upgrade_cost = ns.hacknet.getLevelUpgradeCost(lowest_node_index, 1)
   let player_money = ns.getPlayer().money
-  //let total_cash_savings = (getPortfolioValue(getAllStocks(ns)) + player_money) * 0.2
-  //if (upgrade_cost < player_money && (player_money - upgrade_cost) > total_cash_savings) {
   if (upgrade_cost < player_money) {
     ns.hacknet.upgradeLevel(lowest_node_index, 1)
     ns.tprint(`[${localeHHMMSS()}] Upgraded ${lowest_node_index} level`)
@@ -102,11 +95,9 @@ function upgrade_lowest_level(ns) {
 
 function purchase_node(ns) {
   if (ns.hacknet.numNodes() < ns.hacknet.maxNumNodes()) {
-    let purchase_cost = ns.hacknet.getPurchaseNodeCost()
-    let player_money = ns.getPlayer().money
-    //let total_cash_savings = (getPortfolioValue(getAllStocks(ns)) + player_money) * 0.2
-    //if (purchase_cost < player_money && (player_money - purchase_cost) > total_cash_savings) {
-    if (purchase_cost < player_money) {
+  let purchase_cost = ns.hacknet.getPurchaseNodeCost()
+  let player_money = ns.getPlayer().money
+  if (purchase_cost < player_money) {
       ns.hacknet.purchaseNode()
       ns.tprint(`[${localeHHMMSS()}] Bought node`)
       return true

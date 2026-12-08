@@ -1,3 +1,10 @@
+const STOCK_BULL_THRESHOLD = 0.55
+const STOCK_BEAR_THRESHOLD = 0.51
+const MAX_TRANSACTIONS_DEFAULT = 4
+const SAVINGS_PERCENTAGE = 0.1
+const DELAY_SECONDS_DEFAULT = 6
+const LOG_INTERVAL = 49
+
 var totalprofit = 0;
 var startTime = new Date(new Date().getTime()).toLocaleTimeString();
 const c = { ounter: 0 };
@@ -6,12 +13,12 @@ function tendStocks(ns) {
     const allStocks = getAllStocks(ns);
 
     // select stocks with <51% chance to increase price
-    const stocksToSell = getBearStocks(allStocks, 0.51);
+    const stocksToSell = getBearStocks(allStocks, STOCK_BEAR_THRESHOLD);
     // sell all those stocks
     sellStocks(ns, stocksToSell);
 
     // select stocks with >55% chance to increase price
-    const stocksToBuy = getBullStocks(allStocks, 0.55);
+    const stocksToBuy = getBullStocks(allStocks, STOCK_BULL_THRESHOLD);
     // buy the highest-rated stocks available
     buyStocks(ns, stocksToBuy);
 
@@ -20,7 +27,7 @@ function tendStocks(ns) {
     const cashValue = ns.getPlayer().money;
     const totalValue = portfolioValue + cashValue;
     c.ounter += 1
-    if (c.ounter == 49) {
+    if (c.ounter == LOG_INTERVAL) {
         ns.tprint(`Net worth: ${ns.format.number(totalValue)} = ${ns.format.number(portfolioValue)} stocks + ${ns.format.number(cashValue)} cash`);
         c.ounter = 0;
     }
@@ -105,12 +112,12 @@ function buyStocks(ns, stocksToBuy) {
     });
 
     let transactions = 0;
-    if (ns.args[0]) { var maxTransactions = ns.args[0]; } else { var maxTransactions = 4; };
+    const maxTransactions = ns.args[0] || MAX_TRANSACTIONS_DEFAULT
     const allStocks = getAllStocks(ns);
     const portfolioValue = getPortfolioValue(allStocks);
     const cashValue = ns.getPlayer().money;
     const totalValue = portfolioValue + cashValue;
-    if (ns.args[1]) { var savings = ns.args[1]; } else { var savings = (totalValue * 0.1) };
+    const savings = ns.args[1] !== undefined ? ns.args[1] : (totalValue * SAVINGS_PERCENTAGE);
     for (const stock of bestStocks) {
         const moneyRemaining = ns.getPlayer().money;
         // don't spend the last 1% bucks
@@ -134,8 +141,7 @@ function buyStocks(ns, stocksToBuy) {
 }
 
 export async function main(ns) {
-    if (ns.args[2]) { var delay = ns.args[2]; } else { var delay = 6; };//delay in seconds
-    var delay = delay * 1000;//change to ms
+    const delay = (ns.args[2] || DELAY_SECONDS_DEFAULT) * 1000
     ns.disableLog("asleep");
     ns.disableLog("stock.buy");
     ns.disableLog("stock.sell");

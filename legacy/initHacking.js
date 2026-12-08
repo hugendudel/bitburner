@@ -30,9 +30,7 @@ const filesToDownload = [
 const valuesToRemove = ['BB_SERVER_MAP']
 
 function localeHHMMSS(ms = 0) {
-  if (!ms) {
-    ms = new Date().getTime()
-  }
+  if (!ms) ms = new Date().getTime()
   return new Date(ms).toLocaleTimeString()
 }
 
@@ -52,7 +50,11 @@ export async function main(ns) {
     await ns.rm(filename)
     await ns.asleep(200)
     ns.tprint(`[${localeHHMMSS()}] Trying to download ${path}`)
-    await ns.wget(path + '?ts=' + new Date().getTime(), filename)
+    try {
+      await ns.wget(path + '?ts=' + new Date().getTime(), filename)
+    } catch (error) {
+      ns.tprint(`[${localeHHMMSS()}] Failed to download ${path}: ${error}`)
+    }
   }
 
   valuesToRemove.map((value) => localStorage.removeItem(value))

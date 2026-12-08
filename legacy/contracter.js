@@ -393,7 +393,7 @@ export async function main(ns) {
     throw new Error('Run the script from home')
   }
 
-  const serverMap = getItem(settings().keys.serverMap)
+  const serverMap = getItem(settings.keys.serverMap)
   const contractsDb = []
 
   Object.keys(serverMap.servers).forEach((hostname) => {

@@ -119,7 +119,7 @@ export async function main(ns) {
     })
   }
 
-  setItem(settings().keys.serverMap, serverMap)
+  setItem(settings.keys.serverMap, serverMap)
 
   if (scriptToRunAfter) {
     ns.tprint(`[${localeHHMMSS()}] Spawning ${scriptToRunAfter}`)

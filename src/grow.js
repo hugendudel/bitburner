@@ -1,15 +1,22 @@
+/** @param {NS} ns **/
+
+// Grows the target server's money until it is (almost) full.
+//
+// Manual use:   run grow.js <target> [threads]
+// starter.js starts it with the target as first argument.
 export async function main(ns) {
   const target = ns.args[0]
-  const threads = ns.args[1]
-  const delay = ns.args[2]
-
-  if (delay && delay > 0) {
-    await ns.asleep(delay)
+  if (!target || !ns.serverExists(target)) {
+    ns.tprint('Usage: run grow.js <target>')
+    return
   }
 
-  ns.print(`Starting operation: grow on ${target} in ${threads} threads`)
-  await ns.grow(target, { threads, stock: true })
-  ns.exit()
+  const maxMoney = ns.getServerMaxMoney(target)
+  while (ns.getServerMoneyAvailable(target) < maxMoney * 0.99) {
+    await ns.grow(target)
+  }
+
+  ns.tprint(`grow.js: ${target} is full, stopping`)
 }
 
 // vim: set ft=javascript :

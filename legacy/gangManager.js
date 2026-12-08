@@ -6,7 +6,7 @@ const settings = {
     doAscension: 'BB_DO_ASCENSION',
     strAscMultHardLimit: 'BB_STR_ASC_MULT_HARD_LIMIT',
     equipmentList: 'BB_EQUIPMENT_LIST',
-    augumentationList: 'BB_AUGUMENTATION_LIST',
+    augmentationList: 'BB_AUGMENTATION_LIST',
   },
 }
 
@@ -75,10 +75,11 @@ const SORT_TYPES = {
   STR_ASC_MULT: 'Strength Ascencion Multiplier',
 }
 const DIRECTIONS = {
-  ASC: 'Ascending',
-  DESC: 'Descending',
+  ASCENDING: 'Ascending',
+  DESCENDING: 'Descending',
 }
-function sortBy(ns, sortType = null, direction = DIRECTIONS.ASC) {
+
+function sortBy(ns, sortType = null, direction = DIRECTIONS.DESCENDING) {
   return function (a, b) {
     const memberInfoA = getMemberInformation(ns, a)
     const memberInfoB = getMemberInformation(ns, b)
@@ -115,7 +116,7 @@ function sortBy(ns, sortType = null, direction = DIRECTIONS.ASC) {
       return 0
     }
 
-    if (direction === DIRECTIONS.ASC) {
+    if (direction === DIRECTIONS.ASCENDING) {
       return statA - statB
     } else {
       return statB - statA
@@ -144,7 +145,7 @@ export async function main(ns) {
     setItem(settings.keys.strAscMultHardLimit, strengthAscensionMultHardLimit)
 
     const equipmentsToBuy = getItem(settings.keys.equipmentList) || []
-    const augumentationssToBuy = getItem(settings.keys.augumentationList) || []
+    const augmentationsToBuy = getItem(settings.keys.augmentationList) || []
 
     while (ns.gang.canRecruitMember()) {
       const gangMemberNames = getMemberNames(ns)
@@ -155,10 +156,17 @@ export async function main(ns) {
 
     const gangMemberNames = getMemberNames(ns)
 
-    gangMemberNames
-      .sort(sortBy(ns, SORT_TYPES.STR, DIRECTIONS.DESC))
-      .sort(sortBy(ns, SORT_TYPES.STR_MULT, DIRECTIONS.DESC))
-      .sort(sortBy(ns, SORT_TYPES.STR_ASC_MULT, DIRECTIONS.DESC))
+    const sortedMembers = gangMemberNames.sort((a, b) => {
+      const memberInfoA = getMemberInformation(ns, a)
+      const memberInfoB = getMemberInformation(ns, b)
+      const ascMultA = memberInfoA.str_asc_mult
+      const ascMultB = memberInfoB.str_asc_mult
+      if (ascMultA !== ascMultB) return ascMultB - ascMultA
+      const multA = memberInfoA.str_mult
+      const multB = memberInfoB.str_mult
+      if (multA !== multB) return multB - multA
+      return memberInfoB.str - memberInfoA.str
+    })
 
     if (buyEquipment) {
       let hasAllEq = true
@@ -185,7 +193,7 @@ export async function main(ns) {
         gangMemberNames.forEach((gangMemberName) => {
           const gangMemberInfo = getMemberInformation(ns, gangMemberName)
 
-          augumentationssToBuy
+          augmentationsToBuy
             .filter((aug) => !aug.hack)
             .forEach((equipment) => {
               if (gangMemberInfo.augmentations.includes(equipment.name)) return
@@ -204,7 +212,7 @@ export async function main(ns) {
           gangMemberNames.forEach((gangMemberName) => {
             const gangMemberInfo = getMemberInformation(ns, gangMemberName)
 
-            augumentationssToBuy
+            augmentationsToBuy
               .filter((aug) => aug.hack)
               .forEach((equipment) => {
                 if (gangMemberInfo.augmentations.includes(equipment.name)) return
@@ -249,7 +257,11 @@ export async function main(ns) {
 
         const maxMembersToAscend = Math.min(5, Math.ceil(gangMemberNames.length / 3))
         gangMembersToAscend
-          .sort(sortBy(ns, SORT_TYPES.REPUTATION, DIRECTIONS.ASC))
+          .sort((a, b) => {
+            const memberInfoA = getMemberInformation(ns, a)
+            const memberInfoB = getMemberInformation(ns, b)
+            return memberInfoA.earnedRespect - memberInfoB.earnedRespect
+          })
           .slice(0, maxMembersToAscend)
           .forEach((gangMemberName) => {
             ns.gang.ascendMember(gangMemberName)
@@ -280,9 +292,14 @@ export async function main(ns) {
     gangMembersTaskTargets.terrorism = Math.max(0, Math.ceil((gangMemberNames.length - gangMembersTaskTargets.wanted) / terrorismDividerRate))
     gangMembersTaskTargets.traffick = Math.max(0, gangMemberNames.length - gangMembersTaskTargets.wanted - gangMembersTaskTargets.terrorism)
 
-    gangMemberNames.sort(sortBy(ns, SORT_TYPES.TERRORISM, DIRECTIONS.DESC)).sort(sortBy(ns, SORT_TYPES.VIGILANTIE, DIRECTIONS.DESC))
+    const sortedForTasks = gangMemberNames.sort((a, b) => {
+      const abA = getMemberAbilities(ns, a)
+      const abB = getMemberAbilities(ns, b)
+      if (abA.terrorismAbilities !== abB.terrorismAbilities) return abB.terrorismAbilities - abA.terrorismAbilities
+      return abB.vigilanteAbilities - abA.vigilanteAbilities
+    })
 
-    gangMemberNames.forEach((gangMemberName) => {
+    sortedForTasks.forEach((gangMemberName) => {
       const terrorismAbilities = getMemberAbilities(ns, gangMemberName).terrorismAbilities
       const isTerrorismRisky = terrorismAbilities > 620 && terrorismAbilities < 710
 

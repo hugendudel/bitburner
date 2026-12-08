@@ -26,11 +26,11 @@ function numberWithCommas(x) {
 }
 
 function weakenCyclesForGrow(growCycles) {
-  return Math.max(0, Math.ceil(growCycles * (settings().changes.grow / settings().changes.weaken)))
+  return Math.max(0, Math.ceil(growCycles * (settings.changes.grow / settings.changes.weaken)))
 }
 
 function weakenCyclesForHack(hackCycles) {
-  return Math.max(0, Math.ceil(hackCycles * (settings().changes.hack / settings().changes.weaken)))
+  return Math.max(0, Math.ceil(hackCycles * (settings.changes.hack / settings.changes.weaken)))
 }
 
 async function getHackableServers(ns, servers) {
@@ -44,17 +44,21 @@ async function getHackableServers(ns, servers) {
     .filter((hostname) => !/hacknet/.test(hostname))
 
   for (const hostname of hackableServers) {
-    if (hostname === 'home') continue;
-    if (!ns.hasRootAccess(hostname)) {
-      hackPrograms.forEach((hackProgram) => {
-        if (ns.fileExists(hackProgram, 'home')) {
-          ns[hackProgram.split('.')[0].toLocaleLowerCase()](hostname)
-        }
-      })
-      ns.nuke(hostname)
-    }
+    try {
+      if (hostname === 'home') continue
+      if (!ns.hasRootAccess(hostname)) {
+        hackPrograms.forEach((hackProgram) => {
+          if (ns.fileExists(hackProgram, 'home')) {
+            ns[hackProgram.split('.')[0].toLocaleLowerCase()](hostname)
+          }
+        })
+        ns.nuke(hostname)
+      }
 
-    await ns.scp(hackScripts, hostname)
+      await ns.scp(hackScripts, hostname)
+    } catch (error) {
+      ns.print(`Error processing ${hostname}: ${error}`)
+    }
   }
 
   hackableServers.sort((a, b) => servers[a].ram - servers[b].ram)
@@ -68,7 +72,7 @@ function findTargetServer(ns, serversList, servers, serverExtraData) {
     .filter((hostname) => servers[hostname].hackingLevel <= playerDetails.hackingLevel)
     .filter((hostname) => servers[hostname].maxMoney)
     .filter((hostname) => hostname !== 'home')
-    .filter((hostname) => ns.getWeakenTime(hostname) < settings().maxWeakenTime)
+    .filter((hostname) => ns.getWeakenTime(hostname) < settings.maxWeakenTime)
 
   let weightedServers = serversList.map((hostname) => {
     const fullHackCycles = Math.ceil(100 / Math.max(0.00000001, ns.hackAnalyze(hostname)))
@@ -77,7 +81,7 @@ function findTargetServer(ns, serversList, servers, serverExtraData) {
       fullHackCycles,
     }
 
-    const serverValue = servers[hostname].maxMoney * (settings().minSecurityWeight /
+    const serverValue = servers[hostname].maxMoney * (settings.minSecurityWeight /
       (servers[hostname].minSecurityLevel + ns.getServerSecurityLevel(hostname))
     )
 
@@ -107,23 +111,20 @@ export async function main(ns) {
 
   while (true) {
     const serverExtraData = {}
-    const serverMap = getItem(settings().keys.serverMap)
-    if (serverMap.servers.home.ram >= settings().homeRamBigMode) {
-      settings().homeRamReserved = settings().homeRamReservedBase + settings().homeRamExtraRamReserved
+    const serverMap = getItem(settings.keys.serverMap)
+    if (serverMap.servers.home.ram >= settings.homeRamBigMode) {
+      settings.homeRamReserved = settings.homeRamReservedBase + settings.homeRamExtraRamReserved
     }
 
-     if (!serverMap || new Date().getTime() - serverMap.lastUpdate > settings().mapRefreshInterval) {
-       ns.tprint(`[${localeHHMMSS()}] Spawning spider.js`)
-       ns.spawn('spider.js', 1, 'mainHack.js')
-       ns.exit()
-       return
-     }
-     serverMap.servers.home.ram = Math.max(0, serverMap.servers.home.ram - settings().homeRamReserved)
+    if (!serverMap || new Date().getTime() - serverMap.lastUpdate > settings.mapRefreshInterval) {
+      ns.tprint(`[${localeHHMMSS()}] Spawning spider.js`)
+      ns.spawn('spider.js', 1, 'mainHack.js')
+      ns.exit()
+      return
+    }
+    serverMap.servers.home.ram = Math.max(0, serverMap.servers.home.ram - settings.homeRamReserved)
  
-   const hackableServers = await getHackableServers(ns, serverMap.servers)
-
-
-
+    const hackableServers = await getHackableServers(ns, serverMap.servers)
     const targetServers = findTargetServer(ns, hackableServers, serverMap.servers, serverExtraData)
     const bestTarget = targetServers.shift()
     const hackTime = ns.getHackTime(bestTarget)
@@ -137,9 +138,9 @@ export async function main(ns) {
     const money = ns.getServerMoneyAvailable(bestTarget)
 
     let action = 'weaken'
-    if (securityLevel > serverMap.servers[bestTarget].minSecurityLevel + settings().minSecurityLevelOffset) {
+    if (securityLevel > serverMap.servers[bestTarget].minSecurityLevel + settings.minSecurityLevelOffset) {
       action = 'weaken'
-    } else if (money < serverMap.servers[bestTarget].maxMoney * settings().maxMoneyMultiplier) {
+    } else if (money < serverMap.servers[bestTarget].maxMoney * settings.maxMoneyMultiplier) {
       action = 'grow'
     } else {
       action = 'hack'
@@ -156,25 +157,15 @@ export async function main(ns) {
     }
     weakenCycles = growCycles
 
-    ns.tprint(
-      `[${localeHHMMSS()}] Selected ${bestTarget} for a target. Planning to ${action} the server. Will wake up around ${localeHHMMSS(
-        new Date().getTime() + weakenTime + 300
-      )}`
-    )
-      ns.tprint(
-        `[${localeHHMMSS()}] Stock values: baseSecurity: ${serverMap.servers[bestTarget].baseSecurityLevel}; minSecurity: ${serverMap.servers[bestTarget].minSecurityLevel
-        }; maxMoney: $${numberWithCommas(serverMap.servers[bestTarget].maxMoney)}`
-      )
-      ns.tprint(`[${localeHHMMSS()}] Current values: security: ${Math.floor(securityLevel * 1000) / 1000}; money: $${numberWithCommas(money)}`)
-      ns.tprint(
-        `[${localeHHMMSS()}] Time to: hack: ${convertMSToHHMMSS(hackTime)}; grow: ${convertMSToHHMMSS(growTime)}; weaken: ${convertMSToHHMMSS(weakenTime)}`
-      )
-
+    ns.tprint(`[${localeHHMMSS()}] Selected ${bestTarget} for a target. Planning to ${action} the server. Will wake up around ${localeHHMMSS(new Date().getTime() + weakenTime + 300)}`)
+    ns.tprint(`[${localeHHMMSS()}] Stock values: baseSecurity: ${serverMap.servers[bestTarget].baseSecurityLevel}; minSecurity: ${serverMap.servers[bestTarget].minSecurityLevel}; maxMoney: $${numberWithCommas(serverMap.servers[bestTarget].maxMoney)}`)
+    ns.tprint(`[${localeHHMMSS()}] Current values: security: ${Math.floor(securityLevel * 1000) / 1000}; money: $${numberWithCommas(money)}`)
+    ns.tprint(`[${localeHHMMSS()}] Time to: hack: ${convertMSToHHMMSS(hackTime)}; grow: ${convertMSToHHMMSS(growTime)}; weaken: ${convertMSToHHMMSS(weakenTime)}`)
     ns.tprint(`[${localeHHMMSS()}] Delays: ${convertMSToHHMMSS(hackDelay)} for hacks, ${convertMSToHHMMSS(growDelay)} for grows`)
 
     if (action === 'weaken') {
-      if (settings().changes.weaken * weakenCycles > securityLevel - serverMap.servers[bestTarget].minSecurityLevel) {
-        weakenCycles = Math.ceil((securityLevel - serverMap.servers[bestTarget].minSecurityLevel) / settings().changes.weaken)
+      if (settings.changes.weaken * weakenCycles > securityLevel - serverMap.servers[bestTarget].minSecurityLevel) {
+        weakenCycles = Math.ceil((securityLevel - serverMap.servers[bestTarget].minSecurityLevel) / settings.changes.weaken)
         growCycles -= weakenCycles
         growCycles = Math.max(0, growCycles)
 
@@ -185,10 +176,7 @@ export async function main(ns) {
         growCycles = 0
       }
 
-      ns.tprint(
-        `[${localeHHMMSS()}] Cycles ratio: ${growCycles} grow cycles; ${weakenCycles} weaken cycles; expected security reduction: ${Math.floor(settings().changes.weaken * weakenCycles * 1000) / 1000
-        }`
-      )
+      ns.tprint(`[${localeHHMMSS()}] Cycles ratio: ${growCycles} grow cycles; ${weakenCycles} weaken cycles; expected security reduction: ${Math.floor(settings.changes.weaken * weakenCycles * 1000) / 1000}`)
 
       for (let i = 0; i < hackableServers.length; i++) {
         const server = serverMap.servers[hackableServers[i]]
@@ -228,6 +216,7 @@ export async function main(ns) {
           weakenCycles -= cyclesFittable
         }
       }
+    }
     } else {
       if (hackCycles > serverExtraData[bestTarget].fullHackCycles) {
         hackCycles = serverExtraData[bestTarget].fullHackCycles
@@ -280,8 +269,6 @@ export async function main(ns) {
       }
     }
 
-    //await ns.kill('monitor.js', 'home', bestTarget)
-    //await ns.exec('monitor.js', 'home', 1, bestTarget)
     await ns.asleep(weakenTime + 300)
   }
 }

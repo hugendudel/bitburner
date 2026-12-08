@@ -34,7 +34,7 @@ export async function main(ns) {
     await ns.scriptKill(scriptsToKill[i], 'home')
   }
 
-  const serverMap = getItem(settings().keys.serverMap)
+  const serverMap = getItem(settings.keys.serverMap)
 
   if (serverMap) {
     const killAbleServers = Object.keys(serverMap.servers)
