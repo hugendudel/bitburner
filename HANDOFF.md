@@ -26,6 +26,9 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - Fleet: starter.js (manager, 5.5 GB) + **30 hosts / 200 agent threads, all on
   `phantasy`** (ΣL² 2458 ≈ 2.8× the old fleet). The kill-by-pid fix
   (`b6387ff`) cleared the stale 148-thread sigma-cosmetics fleet on restart.
+  **Measured income: ~$570K/s in the hack phase** (~37× the old $15.5K/s);
+  agents made $213M in the first ~35 min. Transient ($24M → $540M threshold)
+  took ~55 min.
 - Home: 16 GB. Manager ~5.2 GB, agent 2.4 GB/thread.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
@@ -98,6 +101,14 @@ on the refreshed state lives in **`STRATEGY.md`**.
   disaster (req 100, security 25 → grow from near-zero takes ~2.4 h), not from
   the ratio itself. Target scoring must be grow-aware: a rich cap with slow
   growth is a trap.
+- Hack chance = `((1.75×skill − req)/(1.75×skill)) × ((100−S)/100)` — phantasy
+  at skill 180/S 7 = 63.5%, climbing with skill. Failed hack: time + 25% exp
+  only, **no** security change. Successful hacks fortify `+0.002×threads`
+  (capped at 1/percent), which at fleet scale pushes security past min+buffer
+  and triggers weaken cycles: the fleet oscillates hack↔weaken (measured sec
+  7.0↔7.9), so measured income sits well below the naive drain formula. The
+  sim ranked targets right but overrated absolute income (no oscillation
+  model) — trust measurements for $/s, the sim for rankings.
 - Fleet power is quadratic in threads: a T-thread agent.js runs T concurrent
   loops whose actions each use ALL T threads → T loops × T power. 13-thread
   script ≈ 19× one 3-thread script on the same RAM. Host size matters more
