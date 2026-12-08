@@ -11,8 +11,8 @@
 // Why agents instead of doing the work here: Bitburner charges every script
 // a 1.6 GB base plus the cost of every function it references. If this
 // script also performed the actions, it would leave almost nothing on a
-// fresh 8 GB home. Split this way the manager costs ~4.7 GB and each agent
-// ~2.55 GB per thread. Every pass refills each host's free RAM, so RAM
+// fresh 8 GB home. Split this way the manager costs ~5.1 GB and each agent
+// ~2.4 GB per thread. Every pass refills each host's free RAM, so RAM
 // upgrades (home or cloud servers) are put to work within one cycle.
 //
 // Run (one thread):  run starter.js
@@ -23,6 +23,11 @@
 const MANAGE_EVERY_MS = 90000  // re-evaluate target and top up agents this often
 const AGENT_FILE = 'agent.js'
 const AGENT_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/agent.js'
+
+// Target of the previous pass. When it changes, the whole fleet is replaced,
+// so no agent keeps working a stale target — and updated agent code reaches
+// every host automatically.
+let lastTarget = null
 
 export async function main(ns) {
   while (true) {
@@ -37,6 +42,11 @@ export async function main(ns) {
       ns.tprint('starter.js: nothing hackable yet (level or ports too high), retrying in 60s')
       await ns.sleep(60000)
       continue
+    }
+
+    if (target !== lastTarget) {
+      killAgents(ns)
+      lastTarget = target
     }
 
     const placed = placeAgents(ns, target)
@@ -57,6 +67,19 @@ async function ensureAgent(ns) {
   ns.tprint(`starter.js: ${AGENT_FILE} missing here, downloading it from GitHub`)
   const stamp = new Date().getTime()
   return await ns.wget(`${AGENT_URL}?ts=${stamp}`, AGENT_FILE)
+}
+
+// Kills agent.js on every work host. The fleet is reborn at the current
+// target on the placement pass right after; placeAgents re-copies agent.js
+// from home, so this also rolls out updated agent code automatically.
+function killAgents(ns) {
+  for (const host of workHosts(ns)) {
+    try {
+      ns.kill(AGENT_FILE, host)
+    } catch {
+      // nothing running there, or no permission; fine
+    }
+  }
 }
 
 // Fills every host with as many agent threads as its free RAM allows.

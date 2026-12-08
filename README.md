@@ -62,18 +62,21 @@ Watch what it picks with `run scan.js` any time. Stop it with `kill starter.js`.
 `starter.js` works from the 8 GB `home` server alone: it earns root on the
 best target it can reach, then puts an `agent.js` worker on home and on every
 server you have root on. Each agent works its target on autopilot — weaken
-while security is above minimum, grow while money is below ~95% of maximum,
-hack when full. As your hacking level grows, the manager moves everyone to
-richer servers.
+while security is above minimum, grow while money is below 5% of maximum, hack
+above that. (The low hack threshold matters: income is capped by how fast the
+target's money grows anyway, so hacking early beats waiting hours for a full
+server.) As your hacking level grows, the manager moves everyone to richer
+servers.
 
 The split exists because of how Bitburner counts RAM: every script costs a
 1.6 GB base plus the cost of every function it references. The manager needs
-~4.7 GB (it carries the scanning, rooting and placement), each agent ~2.55 GB
+~5.1 GB (it carries the scanning, rooting and placement), each agent ~2.4 GB
 per thread. Every pass refills each host's free RAM with agent threads, so
 RAM upgrades — for home or for a cloud server — are put to work within one
 management cycle, and hosts too small for a single agent simply sit out.
-Agents exit on their own after ~300 actions and are replaced, so nothing runs
-forever on a stale target.
+Whenever the target changes the manager replaces the whole fleet (agents also
+exit on their own after ~300 actions as a safety net), so nothing runs forever
+on a stale target and updated agents reach every host automatically.
 
 Every action uses all of the script's threads, so threads equal power: on a
 bigger server the manager automatically places more agent threads there. The
