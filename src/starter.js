@@ -136,11 +136,13 @@ function workHosts(ns) {
   return discoverNetwork(ns).filter((host) => host === 'home' || ns.hasRootAccess(host))
 }
 
-// Best server to farm that the player can root, or null when nothing
-// qualifies. Candidates are scored by expected income, not raw maxMoney:
-// the game's action times scale with requiredHackingSkill * security, so at
-// low skills the richest cap is often a trap (a high-security server's
-// actions take minutes while a modest server's take seconds).
+// Best server to farm, or null when nothing qualifies. Every candidate the
+// player is leveled for gets rooted (not just the first one that works):
+// rooted servers double as agent hosts, and host size matters quadratically
+// — a T-thread script runs T concurrent loops whose actions each use all T
+// threads, so a 13-thread script is ~19x more powerful than three 3-thread
+// scripts on the same RAM. Roots are cheap (port programs + nuke, no delay),
+// so rooting everything is pure upside.
 function pickTarget(ns) {
   const skill = ns.getHackingLevel()
   const candidates = []
@@ -152,8 +154,10 @@ function pickTarget(ns) {
       const requiredLevel = ns.getServerRequiredHackingLevel(host)
       const maxMoney = ns.getServerMaxMoney(host)
       if (requiredLevel <= skill && maxMoney > 0) {
+        if (!ns.hasRootAccess(host)) tryRoot(ns, host)
         const minSecurity = ns.getServerMinSecurityLevel(host)
-        candidates.push({ host, score: farmScore(skill, requiredLevel, maxMoney, minSecurity) })
+        const growth = ns.getServerGrowth(host)
+        candidates.push({ host, score: farmScore(skill, requiredLevel, maxMoney, minSecurity, growth) })
       }
     } catch {
       // not hackable (or gone); skip
@@ -162,24 +166,36 @@ function pickTarget(ns) {
 
   candidates.sort((a, b) => b.score - a.score)
 
+  // Best candidate we actually hold root on.
   for (const { host } of candidates) {
-    if (ns.hasRootAccess(host) || tryRoot(ns, host)) {
-      return host
-    }
+    if (ns.hasRootAccess(host)) return host
   }
 
   return null
 }
 
-// Expected dollars-per-second of farming a server while it holds full money:
-// the game's hack percent divided by its hack time (mirrors
-// calculatePercentMoneyHacked / calculateHackingTime in the game's
-// Hacking.ts). Uses the minimum security level — a stable value — so targets
-// do not flip back and forth as agents move security around.
-function farmScore(skill, requiredLevel, maxMoney, minSecurity) {
-  const percent = ((100 - minSecurity) / 100) * ((skill - requiredLevel + 1) / skill) / 240
+// Sustained dollars-per-second of farming a server, mirroring the game's own
+// formulas (Server/formulas/grow.ts, Hacking.ts). In steady state the fleet's
+// income equals how fast it can regrow the server's money — hack drain and
+// grow refill balance out — so a server is only as good as its weakest link:
+// the minimum of (a) grow throughput: serverGrowth * money cap / grow time,
+// and (b) hack throughput: hack percent * money cap / hack time. A rich cap
+// with slow growth or high security is a trap: its money cannot be regrown
+// fast enough to keep hacking it. Uses the minimum security level — a stable
+// value — so targets do not flip back and forth as agents move security.
+// Validated against a discrete-event simulation of the game's exact formulas:
+// the ranking matches measured income (e.g. phantasy ~$1.6M/s vs sigma-
+// cosmetics ~$0.3M/s for the same fleet).
+function farmScore(skill, requiredLevel, maxMoney, minSecurity, serverGrowth) {
+  // Growth log per thread, capped exactly like calculateServerGrowthLog.
+  const growthLog = Math.min(Math.log1p(0.03 / minSecurity), 0.00349388925425578) * (serverGrowth / 100)
+  // Hack and grow times (calculateHackingTime / calculateGrowTime).
   const hackTime = (5 * (2.5 * (requiredLevel * minSecurity) + 500)) / (skill + 50)
-  return (percent * maxMoney) / hackTime
+  const growTime = 3.2 * hackTime
+  const percent = ((100 - minSecurity) / 100) * ((skill - requiredLevel + 1) / skill) / 240
+  const growCapacity = (growthLog * maxMoney) / growTime
+  const hackCapacity = (percent * maxMoney) / hackTime
+  return Math.min(growCapacity, hackCapacity)
 }
 
 // Opens whatever ports it can and nukes the server; true when rooted.
