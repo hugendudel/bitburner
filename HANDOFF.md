@@ -23,11 +23,9 @@ on the refreshed state lives in **`STRATEGY.md`**.
   hosting 13 agent threads each on phantasy. Everything req ≤ 175 is rooted.
 - Programs: BruteSSH, FTPCrack, DeepscanV1, ServerProfiler, AutoLink, fl1ght.
   Missing: relaySMTP ($5M), HTTPWorm ($30M), SQLInject ($250M).
-- Fleet: starter.js (manager, 5.5 GB) + agents. The improved suite (phantasy
-  target, 90% threshold, root-all) is live, but a bug kept 148 stale
-  sigma-cosmetics threads (old 5% code) running alongside 52 fresh phantasy
-  threads — fixed in `b6387ff` (kill by pid via ns.ps) and pushed to home;
-  **needs one more `kill starter.js` + `run start.js`** to clean up.
+- Fleet: starter.js (manager, 5.5 GB) + **30 hosts / 200 agent threads, all on
+  `phantasy`** (ΣL² 2458 ≈ 2.8× the old fleet). The kill-by-pid fix
+  (`b6387ff`) cleared the stale 148-thread sigma-cosmetics fleet on restart.
 - Home: 16 GB. Manager ~5.2 GB, agent 2.4 GB/thread.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
@@ -152,8 +150,7 @@ The seven strategy questions are answered in **`STRATEGY.md`**. Summary:
 
 - [x] Retarget the fleet to the best grow-aware target (sim: `phantasy`, not
   `harakiri-sushi`) and raise `HACK_AT_RATIO` to 0.9 + `WEAKEN_BUFFER` to 0.5.
-  Committed (`41a9370`) and pushed to home; **needs `kill starter.js` +
-  `run starter.js` to take effect**.
+  Done (`41a9370` + kill fix `b6387ff`); fleet unified on phantasy.
 - [x] `starter.js` roots every candidate, not just the chosen target — adds
   `neo-net` and `zer0` (2 × 13 threads ≈ +38% fleet power → phantasy ≈
   $2.2M/s projected).
