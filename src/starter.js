@@ -2,8 +2,9 @@
 
 // Early-game automation — manager edition.
 //
-// Picks the most profitable server it can root, then places one self-
-// directed agent.js worker on home and on every server it has root on.
+// Picks the server it can farm best (scored by expected income, not raw
+// maxMoney), then places one self-directed agent.js worker on home and on
+// every server it has root on.
 // Each agent weakens/grows/hacks the target on its own; this script only
 // manages: it re-evaluates the target and tops up agents every
 // MANAGE_EVERY_MS.
@@ -135,7 +136,11 @@ function workHosts(ns) {
   return discoverNetwork(ns).filter((host) => host === 'home' || ns.hasRootAccess(host))
 }
 
-// Most profitable server the player can root, or null when nothing qualifies.
+// Best server to farm that the player can root, or null when nothing
+// qualifies. Candidates are scored by expected income, not raw maxMoney:
+// the game's action times scale with requiredHackingSkill * security, so at
+// low skills the richest cap is often a trap (a high-security server's
+// actions take minutes while a modest server's take seconds).
 function pickTarget(ns) {
   const skill = ns.getHackingLevel()
   const candidates = []
@@ -147,14 +152,15 @@ function pickTarget(ns) {
       const requiredLevel = ns.getServerRequiredHackingLevel(host)
       const maxMoney = ns.getServerMaxMoney(host)
       if (requiredLevel <= skill && maxMoney > 0) {
-        candidates.push({ host, maxMoney })
+        const minSecurity = ns.getServerMinSecurityLevel(host)
+        candidates.push({ host, score: farmScore(skill, requiredLevel, maxMoney, minSecurity) })
       }
     } catch {
       // not hackable (or gone); skip
     }
   }
 
-  candidates.sort((a, b) => b.maxMoney - a.maxMoney)
+  candidates.sort((a, b) => b.score - a.score)
 
   for (const { host } of candidates) {
     if (ns.hasRootAccess(host) || tryRoot(ns, host)) {
@@ -163,6 +169,17 @@ function pickTarget(ns) {
   }
 
   return null
+}
+
+// Expected dollars-per-second of farming a server while it holds full money:
+// the game's hack percent divided by its hack time (mirrors
+// calculatePercentMoneyHacked / calculateHackingTime in the game's
+// Hacking.ts). Uses the minimum security level — a stable value — so targets
+// do not flip back and forth as agents move security around.
+function farmScore(skill, requiredLevel, maxMoney, minSecurity) {
+  const percent = ((100 - minSecurity) / 100) * ((skill - requiredLevel + 1) / skill) / 240
+  const hackTime = (5 * (2.5 * (requiredLevel * minSecurity) + 500)) / (skill + 50)
+  return (percent * maxMoney) / hackTime
 }
 
 // Opens whatever ports it can and nukes the server; true when rooted.
