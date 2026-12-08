@@ -73,10 +73,15 @@ async function ensureAgent(ns) {
 // Kills agent.js on every work host. The fleet is reborn at the current
 // target on the placement pass right after; placeAgents re-copies agent.js
 // from home, so this also rolls out updated agent code automatically.
+// Kills by pid, found via ns.ps: ns.kill('agent.js', host) also matches on
+// the script's arguments, so it would silently miss agents started with a
+// target argument (the old fleet-replacement never actually replaced).
 function killAgents(ns) {
   for (const host of workHosts(ns)) {
     try {
-      ns.kill(AGENT_FILE, host)
+      for (const script of ns.ps(host)) {
+        if (script.filename === AGENT_FILE) ns.kill(script.pid)
+      }
     } catch {
       // nothing running there, or no permission; fine
     }
