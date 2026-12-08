@@ -13,7 +13,7 @@
 // waiting until the target is nearly full (which can take hours).
 //
 // Every action uses all of the script's threads, so more threads mean more
-// power (and more RAM). Static cost is ~2.55 GB per thread: the game charges
+// power (and more RAM). Static cost is ~2.4 GB per thread: the game charges
 // a 1.6 GB base plus every function referenced here — keep it lean.
 //
 // The agent exits on its own after MAX_ACTIONS, so starter.js can replace it
