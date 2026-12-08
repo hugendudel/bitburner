@@ -11,8 +11,9 @@
 // Why agents instead of doing the work here: Bitburner charges every script
 // a 1.6 GB base plus the cost of every function it references. If this
 // script also performed the actions, it would leave almost nothing on a
-// fresh 8 GB home. Split this way the manager costs ~4.8 GB and each agent
-// ~2.55 GB per thread — small servers simply host none or one.
+// fresh 8 GB home. Split this way the manager costs ~4.6 GB and each agent
+// ~2.55 GB per thread. Every pass refills each host's free RAM, so RAM
+// upgrades (home or cloud servers) are put to work within one cycle.
 //
 // Run (one thread):  run starter.js
 // Stop:              kill starter.js
@@ -40,8 +41,10 @@ export async function main(ns) {
   }
 }
 
-// Puts one agent on every host that can take one and has none running yet.
-// Returns the total number of agent threads placed.
+// Fills every host with as many agent threads as its free RAM allows.
+// Running agents already consume their share of RAM, so this tops hosts up
+// automatically after RAM upgrades and leaves nothing wasted. Returns the
+// total number of agent threads placed.
 function placeAgents(ns, target) {
   const perThread = ns.getScriptRam(AGENT_FILE)
   if (!(perThread > 0)) {
@@ -51,10 +54,6 @@ function placeAgents(ns, target) {
 
   let placed = 0
   for (const host of workHosts(ns)) {
-    // One agent per host is enough; a running agent exits on its own and
-    // gets replaced at the next pass.
-    if (ns.ps(host).some((proc) => proc.filename === AGENT_FILE)) continue
-
     const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host)
     const threads = Math.floor(free / perThread)
     if (threads < 1) continue

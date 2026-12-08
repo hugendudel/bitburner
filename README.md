@@ -60,10 +60,12 @@ richer servers.
 
 The split exists because of how Bitburner counts RAM: every script costs a
 1.6 GB base plus the cost of every function it references. The manager needs
-~4.8 GB (it carries the scanning, rooting and process management), each agent
-~2.55 GB per thread. Agents exit on their own after ~300 actions and are
-replaced at the next pass, so nothing runs forever on a stale target; hosts
-too small for one agent thread simply sit this round.
+~4.6 GB (it carries the scanning, rooting and placement), each agent ~2.55 GB
+per thread. Every pass refills each host's free RAM with agent threads, so
+RAM upgrades — for home or for a cloud server — are put to work within one
+management cycle, and hosts too small for a single agent simply sit out.
+Agents exit on their own after ~300 actions and are replaced, so nothing runs
+forever on a stale target.
 
 Every action uses all of the script's threads, so threads equal power: on a
 bigger server the manager automatically places more agent threads there. The
