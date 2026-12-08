@@ -1,33 +1,46 @@
 # Handoff — Bitburner automation state
 
 Snapshot: 2026-12-08, measured through the Remote API. Numbers go stale fast —
-refresh live state before planning (see "Reconnect").
+refresh live state before planning (see "Reconnect"). The long-term plan built
+on the refreshed state lives in **`STRATEGY.md`**.
 
-## Current game state (last measured)
+## Current game state (refreshed 2026-12-08, save `f05838755aa11`)
 
-- Player: hacking ~113, ~$1.1-1.2M cash. Spent ~$600K recently (unknown on what —
-  re-check hacknet count/nodes live).
-- Hacknet: 6 nodes, all level 90, 1 core / 1 RAM, $135/s each → **$810/s ≈ $2.9M/h
-  passive**. This is currently the biggest income source.
-- Rooted (16 hosts): home + n00dles, foodnstuff, sigma-cosmetics, joesguns,
-  nectar-net, hong-fang-tea, harakiri-sushi, max-hardware, iron-gym, phantasy,
-  CSEC + 4 purchased 8 GB servers (asdfgh, asdfrew, fdsaqwer, asdfgtrewqy).
-- Fleet: starter.js (manager) + 16 agent.js threads on every rooted/purchased host.
-  Target: sigma-cosmetics (money growing; first hacks expected once it passes the
-  5% trigger ≈ $2.9M of its $57.5M cap).
+- Player: hacking **137**, **~$5.9M** cash, no augmentations installed.
+  Active work is **Rob Store** crime (not faction work). Karma -9.53.
+  City/location: Sector-12 / Alpha Enterprises. TOR owned.
+- Hacknet: 6 nodes, all level 90, 1 core / 1 RAM, $135/s each → **$810/s**.
+  No longer the main income source.
+- Factions: **CyberSec** joined (rep 885.5); **Netburners** rumored, not joined.
+- Rooted: home + n00dles, foodnstuff, sigma-cosmetics, joesguns, nectar-net,
+  hong-fang-tea, harakiri-sushi, max-hardware, iron-gym, phantasy, CSEC,
+  `darkweb` + **15 purchased 8 GB servers**. Backdoors on n00dles and CSEC.
+- Reachable but **not rooted**: `neo-net` and `zer0` (1 port each, 32 GB each =
+  13 agent threads apiece). The new `starter.js` roots every candidate, so
+  they get picked up on the next start.
+- Programs: BruteSSH, FTPCrack, DeepscanV1, ServerProfiler, AutoLink, fl1ght.
+  Missing: relaySMTP ($5M), HTTPWorm ($30M), SQLInject ($250M).
+- Fleet: starter.js (manager) + **128 agent.js threads**, all targeting
+  `sigma-cosmetics` at the OLD 5%-money threshold (~$15.5K/s measured).
+  The improved suite (phantasy target, 90% threshold, root-all) is committed
+  and pushed to home, but takes effect only after `kill starter.js` +
+  `run starter.js` (or `run start.js`).
 - Home: 16 GB. Manager ~5.2 GB, agent 2.4 GB/thread.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
 
 - `src/start.js` — bootstrap: wgets the whole suite from GitHub (self-updates;
   lives at repo root in-game as home:start.js), launches starter.js.
-- `src/starter.js` — manager (~5.2 GB): discovers the network, roots servers
-  (port programs + nuke), scores targets by expected income (`farmScore`,
-  mirrors the game's Hacking.ts formulas, uses stable min security), places
-  agents on every work host, replaces the whole fleet when the target changes,
-  refills free RAM every 90 s pass, self-heals a missing agent.js.
+- `src/starter.js` — manager (~5.1 GB): discovers the network, roots **every**
+  candidate the player is leveled for (port programs + nuke — roots are free
+  and rooted servers double as agent hosts), scores targets by sustained
+  income (`farmScore` = min(grow throughput, hack throughput), mirrors
+  Server/formulas/grow.ts + Hacking.ts incl. the ServerMaxGrowthLog cap),
+  places agents on every work host, replaces the whole fleet when the target
+  changes, refills free RAM every 90 s pass, self-heals a missing agent.js.
 - `src/agent.js` — worker (~2.4 GB/thread): weaken → grow → hack on one target;
-  hacks above 5% of max money (`HACK_AT_RATIO`), exits after 300 actions.
+  hacks above **90%** of max money (`HACK_AT_RATIO`), weakens at +0.5 security
+  (`WEAKEN_BUFFER`), exits after 300 actions.
 - `src/scan.js`, `hack.js`, `grow.js`, `weaken.js` — standalone manual tools.
 - No shared imports: every file is standalone (individually wget-able).
 
@@ -50,6 +63,34 @@ refresh live state before planning (see "Reconnect").
 - v3 API: `ns.format.number` (no nFormat), `cloud.*` for purchased servers,
   `hack/grow/weaken` use ALL script threads by default, `opts.threads` ≤ script
   threads. Darkweb no longer appears in scan results.
+- Hacking skill = `floor(mult × (32·ln(exp + 534.6) − 200))`. Skill is linear in
+  the multiplier, so stacking hacking augs is the real long-term leveling
+  accelerator.
+- Faction hacking rep/h ≈ `hacking × 18.46` focused (`×0.8` unfocused). At
+  hacking 132 that is ~2,400 rep/h.
+- Grow is multiplicative: `money = (money + threads) × exp(adj·growth/100·
+  threads)`, `adj` clamped at `log1p(0.0035)` (growth effectively maxed for
+  security ≤ 8.57). Failed hack costs time only. Hack drain = percent × money
+  × threads, capped at available money.
+- **Steady-state economics (sim-validated, see `tools/sim.js`):** hack drain
+  and grow refill balance out, so sustained income = grow throughput × share
+  of cap the fleet holds. Equilibrium money ∝ HACK_AT_RATIO: r=0.9 earns ~18×
+  r=0.05 on the same fleet. The old "hack at 5%" advice came from the iron-gym
+  disaster (req 100, security 25 → grow from near-zero takes ~2.4 h), not from
+  the ratio itself. Target scoring must be grow-aware: a rich cap with slow
+  growth is a trap.
+- Fleet power is quadratic in threads: a T-thread agent.js runs T concurrent
+  loops whose actions each use ALL T threads → T loops × T power. 13-thread
+  script ≈ 19× one 3-thread script on the same RAM. Host size matters more
+  than host count.
+- Each queued augmentation multiplies the next one's price by 1.9, so buy the
+  most expensive first.
+- Installing augmentations wipes money, hacking/exp, programs, TOR, cloud
+  servers, hacknet nodes and faction rep. It keeps home RAM, installed
+  augmentations and faction favor. On a BitNode reset, home RAM is set to
+  8/32/128 GB depending on SF1/SF9.
+- `w0r1d_d43m0n` is hidden from scripts without the Red Pill, but terminal
+  `backdoor` still requires hacking 3000, admin rights and all 5 ports.
 
 ## Reconnect (any OpenCode session on this machine)
 
@@ -62,20 +103,59 @@ refresh live state before planning (see "Reconnect").
 - OpenCode MCP server `bitburner` (global config): tools pushFile, getFile,
   getFileNames, deleteFile, getAllFiles, calculateRam, getDefinitionFile,
   getSaveFile, getAllServers, health_check.
-- `getSaveFile` returns gzip (binary:true): decompress with node zlib; extractor
-  scripts lived in `/tmp/opencode/bb-check/` (diag*.js) — recreate if cleaned.
+- `getSaveFile` returns gzip (binary:true): decompress with node zlib;
+  extractor scripts lived in `/tmp/opencode/bb-check/` (diag*.js) — recreate
+  if cleaned. The validated fleet simulator is committed at **`tools/sim.js`**
+  (exact game formulas, discrete-event; `node tools/sim.js` prints target
+  rankings; edit TARGETS/FLEET to model changes). It predicted $15,462/s on
+  sigma-cosmetics r=0.05 vs ~$15,500/s measured live.
 - Deploy loop: edit in repo → `git push` → in-game `run start.js` (or pushFile
   the changed file via the API, then `kill starter.js` + `run starter.js`).
 
-## Open questions for the strategy session
+## Strategy
 
-1. Hacknet: more nodes vs upgrading existing (level/RAM/cores)? What's the node
-   limit at this stage? When do research points / node upgrades pay off?
-2. Factions: which to join at hacking ~113, which augmentations, mission cadence?
-3. Leveling: farm XP (agents grant it), courses, or faction work — optimal path
-   from 113?
-4. Target roadmap: sigma-cosmetics now → harakiri-sushi ($100M cap, scored well)
-   → ? (ecorp $1.6T / megacorp $1.4T are far off). When does the fleet move?
-5. Add coding contracts? Bladeburner? Backdoor/infiltration prep?
-6. Economy: more purchased hosting servers vs home RAM upgrades vs hacknet?
-7. End goal: BitNode replication planning — when and how?
+The seven strategy questions are answered in **`STRATEGY.md`**. Summary:
+
+1. **Hacknet:** buy only the 2 RAM upgrades needed for the Netburners invite
+   (~$60k), then stop. Cloud servers are ~8× better ROI and hacknet nodes are
+   wiped on every augmentation install. Revisit after SF9.
+2. **Factions:** CyberSec (done) → Netburners → Sector-12 ($15M) → Tian Di Hui
+   → NiteSec (216) → Black Hand (361) → BitRunners (509). First install batch:
+   CyberSec `BitWire` + `SynapticEnhancement` + `Neurotrainer1` (~$38.7M,
+   3,750 rep, buy expensive first).
+3. **Leveling:** agents are the XP engine; keep them on the money target and
+   briefly move to `n00dles`/`joesguns` for level gates. Courses are not worth
+   it. Faction work runs in parallel with scripts.
+4. **Targets (sim-ranked at the new policy, $/s):** `phantasy` (~1.63M) →
+   `max-hardware` (~1.09M) → `harakiri-sushi` (~955K) → `zer0` (~777K, needs
+   root) → `iron-gym` (~602K) → … → `sigma-cosmetics` (~302K) → `n00dles`
+   (~233K, hack-limited despite sg 3000). Then `silver-helix` (150) →
+   `omega-net` (217) → `the-hub` (279) → `netlink`/`lexo-corp` (403/698).
+   `starter.js` now computes this ranking live; the list is for planning.
+5. **Contracts:** add later (money + faction rep). **Bladeburner:** not this run
+   (needs SF6/SF7). **Backdoors:** yes, as level allows, for faction invites.
+6. **Economy:** cloud servers first ($55k/GB, 10 slots left), then home RAM,
+   then hacknet.
+7. **Endgame:** accumulate augmentation multipliers until re-leveling to hacking
+   3000 is quick, then backdoor `w0r1d_d43m0n` with all 5 port programs. After
+   SF1: BN2 → BN4 → BN3 → BN9 → BN5 → BN6/7 → BN10.
+
+### Immediate Phase 0
+
+- [x] Retarget the fleet to the best grow-aware target (sim: `phantasy`, not
+  `harakiri-sushi`) and raise `HACK_AT_RATIO` to 0.9 + `WEAKEN_BUFFER` to 0.5.
+  Committed (`41a9370`) and pushed to home; **needs `kill starter.js` +
+  `run starter.js` to take effect**.
+- [x] `starter.js` roots every candidate, not just the chosen target — adds
+  `neo-net` and `zer0` (2 × 13 threads ≈ +38% fleet power → phantasy ≈
+  $2.2M/s projected).
+- [ ] Switch active work from Rob Store crime to CyberSec hacking work.
+- [ ] Buy 2 hacknet RAM upgrades for the Netburners invite; buy cloud RAM with
+  cash.
+- Deferred (sim numbers): HWGW batching by `starter.js` — only ~10-15%
+  headroom (weaken-clamping overhead; buffer 0.15→1.0 gave +9% on sigma) vs
+  the 18× (ratio) and 5.5× (retarget) already captured. Revisit only if the
+  fleet outgrows single-target loops.
+- Next income steps after the fleet restart: hacknet node audit (6 nodes lvl 90
+  is under-leveled for $5.9M cash), coding contracts (23 available: Stock
+  Trader I, Caesar Cipher, RLE, Subarray Max, Prime Factor).
