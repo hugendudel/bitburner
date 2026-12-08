@@ -11,7 +11,7 @@
 // Re-run start.js any time to update the suite in-game.
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
-const FILES = ['starter.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js']
+const FILES = ['starter.js', 'agent.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js']
 
 export async function main(ns) {
   if (ns.getHostname() !== 'home') {

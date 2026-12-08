@@ -18,7 +18,8 @@ you're ready:
 
 | Script | What it does |
 | --- | --- |
-| `starter.js` | The automation: picks the best server it can root, then works it directly — weaken, grow, hack — moving to richer servers as you level up |
+| `starter.js` | The manager: picks the best server it can root, then places `agent.js` workers on home and every rooted server; re-targets as you level up |
+| `agent.js` | The worker: weakens/grows/hacks its target on autopilot until it is time to be replaced |
 | `scan.js` | Prints a table of every server on the network (level, security, money, RAM, ports, root) |
 | `hack.js` | Standalone tool: hacks a target until it is nearly empty |
 | `grow.js` | Standalone tool: grows a target's money until it is full |
@@ -40,9 +41,9 @@ you're ready:
 
 ### Manual install
 
-Alternatively, copy `starter.js`, `scan.js`, `hack.js`, `grow.js` and
-`weaken.js` into the game yourself (create each file on `home` and paste, or
-drag-and-drop), then run the automation from home:
+Alternatively, copy `starter.js`, `agent.js`, `scan.js`, `hack.js`, `grow.js`
+and `weaken.js` into the game yourself (create each file on `home` and paste,
+or drag-and-drop), then run the automation from home:
 
 ```
 run starter.js
@@ -51,22 +52,24 @@ run starter.js
 Watch what it picks with `run scan.js` any time. Stop it with `kill starter.js`.
 
 `starter.js` works from the 8 GB `home` server alone: it earns root on the
-best target it can reach, then works it — weaken while security is above
-minimum, grow while money is below ~95% of maximum, hack when full. As your
-hacking level grows, it automatically moves on to richer servers.
+best target it can reach, then puts an `agent.js` worker on home and on every
+server you have root on. Each agent works its target on autopilot — weaken
+while security is above minimum, grow while money is below ~95% of maximum,
+hack when full. As your hacking level grows, the manager moves everyone to
+richer servers.
 
-It performs the actions itself instead of spawning worker scripts, because
-Bitburner charges every script a 1.6 GB base RAM cost plus the cost of every
-function it references — a controller that spawned workers would barely leave
-room for anything on a fresh save. The flip side: `starter.js` is portable.
-Copy it to any server with spare RAM and run it there. Every action uses all
-of the script's threads, so `run starter.js 3` on a bigger server is roughly
-three times as powerful (and costs three times the RAM).
+The split exists because of how Bitburner counts RAM: every script costs a
+1.6 GB base plus the cost of every function it references. The manager needs
+~4.8 GB (it carries the scanning, rooting and process management), each agent
+~2.55 GB per thread. Agents exit on their own after ~300 actions and are
+replaced at the next pass, so nothing runs forever on a stale target; hosts
+too small for one agent thread simply sit this round.
 
-The worker scripts (`hack.js`, `grow.js`, `weaken.js`) remain handy
-standalone tools — `run hack.js n00dles 4` — even though `starter.js` no
-longer spawns them. Tweak the constants at the top of `starter.js` to change
-its appetite.
+Every action uses all of the script's threads, so threads equal power: on a
+bigger server the manager automatically places more agent threads there. The
+standalone worker scripts (`hack.js`, `grow.js`, `weaken.js`) remain handy
+manual tools — `run hack.js n00dles 4`. Tweak the constants at the top of
+`starter.js` and `agent.js` to change the appetite.
 
 ## Legacy scripts
 

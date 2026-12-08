@@ -1,31 +1,26 @@
 /** @param {NS} ns **/
 
-// Early-game automation — lean-RAM edition.
+// Early-game automation — manager edition.
 //
-// Bitburner's RAM model charges every script a 1.6 GB base cost plus the cost
-// of every Netscript function it references. A controller that spawns worker
-// scripts would pay for exec/scp/ps/kill on top (~2.6 GB), leaving almost
-// nothing on a fresh 8 GB home server — so this one performs the
-// weakening/growing/hacking itself, directly, one action at a time:
+// Picks the most profitable server it can root, then places one self-
+// directed agent.js worker on home and on every server it has root on.
+// Each agent weakens/grows/hacks the target on its own; this script only
+// manages: it re-evaluates the target and tops up agents every
+// MANAGE_EVERY_MS.
 //
-//   1. security above minimum + buffer -> weaken the target
-//   2. money below ~95% of max        -> grow the target
-//   3. otherwise                      -> hack the target
+// Why agents instead of doing the work here: Bitburner charges every script
+// a 1.6 GB base plus the cost of every function it references. If this
+// script also performed the actions, it would leave almost nothing on a
+// fresh 8 GB home. Split this way the manager costs ~4.8 GB and each agent
+// ~2.55 GB per thread — small servers simply host none or one.
 //
-// The script is portable: copy it to any server with enough RAM and run it
-// there. Every action uses all of the script's threads, so running with more
-// threads makes it more powerful — at that many times the RAM cost.
-//
-// Security facts used here (from the game): hacking raises a server's
-// security 0.002 per thread, growing 0.004 per thread, weakening lowers it
-// 0.05 per thread (servers with CPU cores weaken even faster).
-//
-// Run:    run starter.js            (or: run starter.js 2, for more power)
-// Stop:   kill starter.js           (on the server it runs on)
+// Run (one thread):  run starter.js
+// Stop:              kill starter.js
+// Agents exit on their own after a while; kill them manually with:
+//                    kill agent.js
 
-const RETARGET_EVERY = 50      // re-check for a richer target this many actions in
-const WEAKEN_BUFFER = 0.15     // weaken once security is this far above minimum
-const MONEY_FULL_RATIO = 0.95  // target counts as "full" above this share
+const MANAGE_EVERY_MS = 90000  // re-evaluate target and top up agents this often
+const AGENT_FILE = 'agent.js'
 
 export async function main(ns) {
   while (true) {
@@ -36,39 +31,56 @@ export async function main(ns) {
       continue
     }
 
-    ns.tprint(`starter.js: targeting ${target}`)
-    let actions = 0
-    while (true) {
-      try {
-        await actOnce(ns, target)
-      } catch (error) {
-        ns.tprint(`starter.js: action on ${target} failed (${error}), re-evaluating in 30s`)
-        await ns.sleep(30000)
-        break
-      }
-
-      if (++actions % RETARGET_EVERY === 0 && pickTarget(ns) !== target) {
-        ns.tprint('starter.js: found a better target, switching')
-        break
-      }
+    const placed = placeAgents(ns, target)
+    if (placed > 0) {
+      ns.tprint(`starter.js: target ${target}, ${placed} agent thread(s) placed`)
     }
+
+    await ns.sleep(MANAGE_EVERY_MS)
   }
 }
 
-// One weaken/grow/hack action against the target, chosen by its state.
-async function actOnce(ns, target) {
-  const security = ns.getServerSecurityLevel(target)
-  const minSecurity = ns.getServerMinSecurityLevel(target)
-  const money = ns.getServerMoneyAvailable(target)
-  const maxMoney = ns.getServerMaxMoney(target)
-
-  if (security > minSecurity + WEAKEN_BUFFER) {
-    await ns.weaken(target)
-  } else if (money < maxMoney * MONEY_FULL_RATIO) {
-    await ns.grow(target)
-  } else {
-    await ns.hack(target)
+// Puts one agent on every host that can take one and has none running yet.
+// Returns the total number of agent threads placed.
+function placeAgents(ns, target) {
+  const perThread = ns.getScriptRam(AGENT_FILE)
+  if (!(perThread > 0)) {
+    ns.tprint(`starter.js: cannot determine RAM cost of ${AGENT_FILE} (is it on home?)`)
+    return 0
   }
+
+  let placed = 0
+  for (const host of workHosts(ns)) {
+    // One agent per host is enough; a running agent exits on its own and
+    // gets replaced at the next pass.
+    if (ns.ps(host).some((proc) => proc.filename === AGENT_FILE)) continue
+
+    const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host)
+    const threads = Math.floor(free / perThread)
+    if (threads < 1) continue
+
+    try {
+      if (host !== 'home') {
+        ns.scp([AGENT_FILE], host)
+      }
+      const pid = ns.exec(AGENT_FILE, host, threads, target)
+      if (pid > 0) {
+        placed += threads
+      } else {
+        ns.tprint(`starter.js: could not start ${AGENT_FILE} on ${host}`)
+      }
+    } catch (error) {
+      ns.tprint(`starter.js: failed to start ${AGENT_FILE} on ${host} (${error})`)
+    }
+  }
+
+  return placed
+}
+
+// Hosts we may place agents on: home plus everything we have root on
+// (purchased servers count — they are created with admin rights).
+function workHosts(ns) {
+  return discoverNetwork(ns).filter((host) => host === 'home' || ns.hasRootAccess(host))
 }
 
 // Most profitable server the player can root, or null when nothing qualifies.
