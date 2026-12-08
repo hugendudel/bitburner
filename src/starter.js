@@ -1,65 +1,98 @@
 /** @param {NS} ns **/
 
-// Early-game automation for a fresh save.
+// Early-game automation — lean-RAM edition.
 //
-// Picks the most profitable server it is able to root, then keeps hack.js /
-// grow.js / weaken.js workers running against it on home and every rooted
-// server:
+// Bitburner's RAM model charges every script a 1.6 GB base cost plus the cost
+// of every Netscript function it references. A controller that spawns worker
+// scripts would pay for exec/scp/ps/kill on top (~2.6 GB), leaving almost
+// nothing on a fresh 8 GB home server — so this one performs the
+// weakening/growing/hacking itself, directly, one action at a time:
 //
-//   1. security above minimum   -> weaken workers
-//   2. money below ~95% of max -> grow workers
-//   3. money full              -> hack workers
+//   1. security above minimum + buffer -> weaken the target
+//   2. money below ~95% of max        -> grow the target
+//   3. otherwise                      -> hack the target
 //
-// Run from home:   run starter.js
-// Stop it with:    kill starter.js   (from the home console)
+// The script is portable: copy it to any server with enough RAM and run it
+// there. Every action uses all of the script's threads, so running with more
+// threads makes it more powerful — at that many times the RAM cost.
+//
+// Security facts used here (from the game): hacking raises a server's
+// security 0.002 per thread, growing 0.004 per thread, weakening lowers it
+// 0.05 per thread (servers with CPU cores weaken even faster).
+//
+// Run:    run starter.js            (or: run starter.js 2, for more power)
+// Stop:   kill starter.js           (on the server it runs on)
 
-const CYCLE_MS = 20000                    // how often the strategy is re-evaluated
-const MONEY_FULL_RATIO = 0.95             // target counts as "full" above this share
-const WEAKEN_SECURITY_PER_THREAD = 0.05   // base security per weaken thread; extra CPU cores
-                                          // only weaken faster, so this stays conservative
-const HACK_PROGRAMS = {
-  'BruteSSH.exe': 'brutessh',
-  'FTPCrack.exe': 'ftpcrack',
-  'relaySMTP.exe': 'relaysmtp',
-  'HTTPWorm.exe': 'httpworm',
-  'SQLInject.exe': 'sqlinject'
-}
+const RETARGET_EVERY = 50      // re-check for a richer target this many actions in
+const WEAKEN_BUFFER = 0.15     // weaken once security is this far above minimum
+const MONEY_FULL_RATIO = 0.95  // target counts as "full" above this share
 
 export async function main(ns) {
-  if (ns.getHostname() !== 'home') {
-    ns.tprint('starter.js must be run from the home server')
-    return
-  }
-
   while (true) {
     const target = pickTarget(ns)
-    if (target) {
-      await runCycle(ns, target)
-      await ns.sleep(CYCLE_MS)
-    } else {
+    if (!target) {
       ns.tprint('starter.js: nothing hackable yet (level or ports too high), retrying in 60s')
       await ns.sleep(60000)
+      continue
     }
+
+    ns.tprint(`starter.js: targeting ${target}`)
+    let actions = 0
+    while (true) {
+      try {
+        await actOnce(ns, target)
+      } catch (error) {
+        ns.tprint(`starter.js: action on ${target} failed (${error}), re-evaluating in 30s`)
+        await ns.sleep(30000)
+        break
+      }
+
+      if (++actions % RETARGET_EVERY === 0 && pickTarget(ns) !== target) {
+        ns.tprint('starter.js: found a better target, switching')
+        break
+      }
+    }
+  }
+}
+
+// One weaken/grow/hack action against the target, chosen by its state.
+async function actOnce(ns, target) {
+  const security = ns.getServerSecurityLevel(target)
+  const minSecurity = ns.getServerMinSecurityLevel(target)
+  const money = ns.getServerMoneyAvailable(target)
+  const maxMoney = ns.getServerMaxMoney(target)
+
+  if (security > minSecurity + WEAKEN_BUFFER) {
+    await ns.weaken(target)
+  } else if (money < maxMoney * MONEY_FULL_RATIO) {
+    await ns.grow(target)
+  } else {
+    await ns.hack(target)
   }
 }
 
 // Most profitable server the player can root, or null when nothing qualifies.
 function pickTarget(ns) {
   const skill = ns.getHackingLevel()
-  const owned = new Set(ns.cloud.getServerNames())
+  const candidates = []
 
-  const candidates = discoverNetwork(ns)
-    .filter((host) => host !== 'home' && !owned.has(host))
-    .filter((host) => {
-      try {
-        return ns.getServerRequiredHackingLevel(host) <= skill && ns.getServerMaxMoney(host) > 0
-      } catch {
-        return false
+  for (const host of discoverNetwork(ns)) {
+    if (host === 'home') continue
+    try {
+      // Purchased servers have moneyMax 0, so they drop out here too.
+      const requiredLevel = ns.getServerRequiredHackingLevel(host)
+      const maxMoney = ns.getServerMaxMoney(host)
+      if (requiredLevel <= skill && maxMoney > 0) {
+        candidates.push({ host, maxMoney })
       }
-    })
-    .sort((a, b) => ns.getServerMaxMoney(b) - ns.getServerMaxMoney(a))
+    } catch {
+      // not hackable (or gone); skip
+    }
+  }
 
-  for (const host of candidates) {
+  candidates.sort((a, b) => b.maxMoney - a.maxMoney)
+
+  for (const { host } of candidates) {
     if (ns.hasRootAccess(host) || tryRoot(ns, host)) {
       return host
     }
@@ -69,16 +102,23 @@ function pickTarget(ns) {
 }
 
 // Opens whatever ports it can and nukes the server; true when rooted.
+// The port programs are referenced explicitly (never via ns[fn]) so the
+// game's static RAM calculator counts them: computed access slips past the
+// static calculation, and the dynamic RAM check would then reject the calls.
 function tryRoot(ns, host) {
-  for (const [file, fn] of Object.entries(HACK_PROGRAMS)) {
-    if (ns.fileExists(file, 'home')) {
-      try {
-        ns[fn](host)
-      } catch {
-        // port already open or program refused; keep trying the others
-      }
+  const openPort = (program, fn) => {
+    if (!ns.fileExists(program, 'home')) return
+    try {
+      fn(host)
+    } catch {
+      // port already open or program refused; keep going
     }
   }
+  openPort('BruteSSH.exe', ns.brutessh)
+  openPort('FTPCrack.exe', ns.ftpcrack)
+  openPort('relaySMTP.exe', ns.relaysmtp)
+  openPort('HTTPWorm.exe', ns.httpworm)
+  openPort('SQLInject.exe', ns.sqlinject)
 
   try {
     ns.nuke(host)
@@ -88,83 +128,7 @@ function tryRoot(ns, host) {
   return ns.hasRootAccess(host)
 }
 
-// One strategy cycle: inspect the target, top up the workers it needs.
-async function runCycle(ns, target) {
-  const security = ns.getServerSecurityLevel(target)
-  const minSecurity = ns.getServerMinSecurityLevel(target)
-  const money = ns.getServerMoneyAvailable(target)
-  const maxMoney = ns.getServerMaxMoney(target)
-
-  // Servers we may place workers on: home plus everything we have root on.
-  const hosts = discoverNetwork(ns)
-    .filter((host) => host === 'home' || ns.hasRootAccess(host))
-
-  // Worker threads already running against this target.
-  const running = { 'hack.js': 0, 'grow.js': 0, 'weaken.js': 0 }
-  for (const host of hosts) {
-    for (const proc of ns.ps(host)) {
-      if (proc.filename in running && proc.args[0] === target) {
-        running[proc.filename] += proc.threads
-      }
-    }
-  }
-
-  const excessSecurity = security - minSecurity
-  if (excessSecurity > 0) {
-    const needed = Math.ceil(excessSecurity / WEAKEN_SECURITY_PER_THREAD) - running['weaken.js']
-    if (needed > 0) {
-      spawnWorkers(ns, 'weaken.js', target, needed, hosts)
-    }
-    ns.tprint(`starter.js: ${target} security ${security.toFixed(2)} (min ${minSecurity.toFixed(2)}), weakening`)
-  } else if (money < maxMoney * MONEY_FULL_RATIO) {
-    spawnWorkers(ns, 'grow.js', target, Infinity, hosts)
-    ns.tprint(`starter.js: ${target} money $${ns.format.number(money, 1)} of $${ns.format.number(maxMoney, 1)}, growing`)
-  } else {
-    spawnWorkers(ns, 'hack.js', target, Infinity, hosts)
-    ns.tprint(`starter.js: ${target} is full, hacking`)
-  }
-}
-
-// Spawns up to `wanted` threads of `script` against `target`, spread over
-// every host with free RAM. `wanted` may be Infinity to use all free RAM.
-function spawnWorkers(ns, script, target, wanted, hosts) {
-  const perThread = ns.getScriptRam(script)
-  if (!(perThread > 0)) {
-    ns.tprint(`starter.js: cannot determine RAM cost of ${script} (is it on home?)`)
-    return
-  }
-  let remaining = wanted
-
-  for (const host of hosts) {
-    if (remaining <= 0) break
-
-    const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host)
-    const fits = Math.floor(free / perThread)
-    const use = Math.min(fits, remaining)
-    if (use <= 0) continue
-
-    try {
-      if (host !== 'home') {
-        ns.scp([script], host)
-      }
-      const pid = ns.exec(script, host, use, target)
-      if (pid === 0) {
-        ns.tprint(`starter.js: could not start ${script} on ${host} (not enough RAM?)`)
-      } else {
-        remaining -= use
-      }
-    } catch {
-      // host disappeared or access lost; try the next one
-    }
-  }
-
-  if (remaining > 0 && remaining !== Infinity) {
-    ns.tprint(`starter.js: not enough RAM for ${remaining} more ${script} threads`)
-  }
-}
-
-// Breadth-first walk of the network, starting at home. (Duplicated in
-// scan.js on purpose: every script here stays standalone and copy-pasteable.)
+// Breadth-first walk of the network, starting at home.
 function discoverNetwork(ns) {
   const seen = new Set(['home'])
   const queue = ['home']

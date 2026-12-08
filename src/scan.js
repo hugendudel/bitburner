@@ -9,10 +9,9 @@ export async function main(ns) {
 
   for (const host of discoverNetwork(ns)) {
     try {
-      const info = ns.getServer(host)
       rows.push({
         host,
-        ip: info.ip ?? '?',
+        ip: ns.dnsLookup(host),
         requiredLevel: ns.getServerRequiredHackingLevel(host),
         security: ns.getServerSecurityLevel(host),
         money: ns.getServerMoneyAvailable(host),
