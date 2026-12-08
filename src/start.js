@@ -15,7 +15,7 @@
 // skips the bootstrap's own update; the suite still launches.
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
-const FILES = ['starter.js', 'agent.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js']
+const FILES = ['starter.js', 'agent.js', 'hacknet.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js']
 
 export async function main(ns) {
   if (ns.getHostname() !== 'home') {

@@ -29,6 +29,7 @@ const AGENT_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master
 // so no agent keeps working a stale target — and updated agent code reaches
 // every host automatically.
 let lastTarget = null
+let noRoomWarned = false
 
 export async function main(ns) {
   while (true) {
@@ -125,11 +126,15 @@ function placeAgents(ns, target) {
     }
   }
 
-  // Silent failure is confusing: say why nothing was placed.
-  if (placed === 0 && noRoom.length > 0) {
+  // Silent failure is confusing: say why nothing was placed — but only once,
+  // or a fully-placed fleet re-warns every single pass.
+  if (placed > 0) {
+    noRoomWarned = false
+  } else if (noRoom.length > 0 && !noRoomWarned) {
     const shown = noRoom.slice(0, 6).join(', ')
     const rest = noRoom.length > 6 ? `, +${noRoom.length - 6} more` : ''
     ns.tprint(`starter.js: target ${target}, but no host has room for an agent — free RAM: ${shown}${rest} (stale scripts? check with ps)`)
+    noRoomWarned = true
   }
 
   return placed
