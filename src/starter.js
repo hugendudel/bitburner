@@ -11,7 +11,7 @@
 // Why agents instead of doing the work here: Bitburner charges every script
 // a 1.6 GB base plus the cost of every function it references. If this
 // script also performed the actions, it would leave almost nothing on a
-// fresh 8 GB home. Split this way the manager costs ~4.6 GB and each agent
+// fresh 8 GB home. Split this way the manager costs ~4.7 GB and each agent
 // ~2.55 GB per thread. Every pass refills each host's free RAM, so RAM
 // upgrades (home or cloud servers) are put to work within one cycle.
 //
@@ -22,9 +22,16 @@
 
 const MANAGE_EVERY_MS = 90000  // re-evaluate target and top up agents this often
 const AGENT_FILE = 'agent.js'
+const AGENT_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/agent.js'
 
 export async function main(ns) {
   while (true) {
+    if (!await ensureAgent(ns)) {
+      ns.tprint('starter.js: agent.js missing and could not be downloaded, retrying in 60s')
+      await ns.sleep(60000)
+      continue
+    }
+
     const target = pickTarget(ns)
     if (!target) {
       ns.tprint('starter.js: nothing hackable yet (level or ports too high), retrying in 60s')
@@ -41,6 +48,17 @@ export async function main(ns) {
   }
 }
 
+// Makes sure agent.js is on this host. Older copies of the bootstrap
+// (start.js) predate agent.js, so fetch it ourselves when missing: wget
+// only writes after a fully successful download, so a failed fetch leaves
+// the host untouched and the loop simply retries.
+async function ensureAgent(ns) {
+  if (ns.fileExists(AGENT_FILE)) return true
+  ns.tprint(`starter.js: ${AGENT_FILE} missing here, downloading it from GitHub`)
+  const stamp = new Date().getTime()
+  return await ns.wget(`${AGENT_URL}?ts=${stamp}`, AGENT_FILE)
+}
+
 // Fills every host with as many agent threads as its free RAM allows.
 // Running agents already consume their share of RAM, so this tops hosts up
 // automatically after RAM upgrades and leaves nothing wasted. Returns the
@@ -48,7 +66,7 @@ export async function main(ns) {
 function placeAgents(ns, target) {
   const perThread = ns.getScriptRam(AGENT_FILE)
   if (!(perThread > 0)) {
-    ns.tprint(`starter.js: cannot determine RAM cost of ${AGENT_FILE} (is it on home?)`)
+    ns.tprint(`starter.js: cannot determine RAM cost of ${AGENT_FILE} (file is here, but the RAM calculation failed)`)
     return 0
   }
 

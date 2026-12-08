@@ -8,10 +8,13 @@
 //   2. paste this file's contents, save
 //   3. run start.js
 //
-// Re-run start.js any time to update the suite in-game.
+// Re-run start.js any time to update the suite in-game. start.js updates
+// itself too: it is downloaded last, and wget only overwrites a file after
+// a fully successful download (the running copy keeps executing from
+// memory, so overwriting it mid-run is safe).
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
-const FILES = ['starter.js', 'agent.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js']
+const FILES = ['starter.js', 'agent.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js']
 
 export async function main(ns) {
   if (ns.getHostname() !== 'home') {

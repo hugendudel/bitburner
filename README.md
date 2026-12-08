@@ -37,7 +37,15 @@ you're ready:
 
    It downloads the whole suite into the game — always the newest version from
    this repository — and launches `starter.js`. Re-run `start.js` any time to
-   update the in-game copy.
+   update the in-game copy; it updates itself too (it is downloaded last, and
+   `wget` only overwrites a file after a fully successful download, so the
+   running copy is never corrupted mid-run).
+
+   `starter.js` also heals itself: if `agent.js` is missing on the host it
+   runs on, it downloads it from this repository before placing any agents.
+   So an outdated `start.js` in the game never leaves the suite broken —
+   the next `run start.js` pulls the self-healing manager, which fetches
+   whatever is still missing.
 
 ### Manual install
 
@@ -60,7 +68,7 @@ richer servers.
 
 The split exists because of how Bitburner counts RAM: every script costs a
 1.6 GB base plus the cost of every function it references. The manager needs
-~4.6 GB (it carries the scanning, rooting and placement), each agent ~2.55 GB
+~4.7 GB (it carries the scanning, rooting and placement), each agent ~2.55 GB
 per thread. Every pass refills each host's free RAM with agent threads, so
 RAM upgrades — for home or for a cloud server — are put to work within one
 management cycle, and hosts too small for a single agent simply sit out.
