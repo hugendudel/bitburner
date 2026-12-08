@@ -6,25 +6,28 @@ on the refreshed state lives in **`STRATEGY.md`**.
 
 ## Current game state (refreshed 2026-12-08, save `f05838755aa11`)
 
-- Player: hacking **137**, **~$5.9M** cash, no augmentations installed.
+- Player: hacking **175**, **~$16.5M** cash, no augmentations installed.
   Active work is **Rob Store** crime (not faction work). Karma -9.53.
   City/location: Sector-12 / Alpha Enterprises. TOR owned.
 - Hacknet: 6 nodes, all level 90, 1 core / 1 RAM, $135/s each → **$810/s**.
   No longer the main income source.
 - Factions: **CyberSec** joined (rep 885.5); **Netburners** rumored, not joined.
 - Rooted: home + n00dles, foodnstuff, sigma-cosmetics, joesguns, nectar-net,
-  hong-fang-tea, harakiri-sushi, max-hardware, iron-gym, phantasy, CSEC,
-  `darkweb` + **15 purchased 8 GB servers**. Backdoors on n00dles and CSEC.
-- Reachable but **not rooted**: `neo-net` and `zer0` (1 port each, 32 GB each =
-  13 agent threads apiece). The new `starter.js` roots every candidate, so
-  they get picked up on the next start.
+  hong-fang-tea, harakiri-sushi, max-hardware, iron-gym, phantasy,
+  **silver-helix** (req 150, $1.125B cap), zer0, neo-net, CSEC,
+  `darkweb` + **15 purchased servers** (many with silly names). Home is now
+  **64 GB**; silver-helix 64 GB / 2 cores. Backdoors on n00dles and CSEC.
+  Next req gates: omega-net 217,
+  crush-fitness 273, the-hub 279.
+- The root-all change worked: `zer0` and `neo-net` (32 GB each) are rooted and
+  hosting 13 agent threads each on phantasy. Everything req ≤ 175 is rooted.
 - Programs: BruteSSH, FTPCrack, DeepscanV1, ServerProfiler, AutoLink, fl1ght.
   Missing: relaySMTP ($5M), HTTPWorm ($30M), SQLInject ($250M).
-- Fleet: starter.js (manager) + **128 agent.js threads**, all targeting
-  `sigma-cosmetics` at the OLD 5%-money threshold (~$15.5K/s measured).
-  The improved suite (phantasy target, 90% threshold, root-all) is committed
-  and pushed to home, but takes effect only after `kill starter.js` +
-  `run starter.js` (or `run start.js`).
+- Fleet: starter.js (manager, 5.5 GB) + agents. The improved suite (phantasy
+  target, 90% threshold, root-all) is live, but a bug kept 148 stale
+  sigma-cosmetics threads (old 5% code) running alongside 52 fresh phantasy
+  threads — fixed in `b6387ff` (kill by pid via ns.ps) and pushed to home;
+  **needs one more `kill starter.js` + `run start.js`** to clean up.
 - Home: 16 GB. Manager ~5.2 GB, agent 2.4 GB/thread.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
@@ -49,6 +52,11 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - RAM = 1.6 GB base + SUM of every distinct `ns.*` function referenced (not the
   max). Computed access `ns[fn]` escapes the static calculator but fails the
   dynamic RAM check — always reference port programs explicitly.
+- `ns.kill(scriptname, host)` matches on **arguments too** (findRunningScripts):
+  it silently misses scripts started with args. To kill every instance of a
+  script on a host, enumerate `ns.ps(host)` and kill by pid
+  (`killWorkerScriptByPid` has no host/permission check). Cost us a stale
+  148-thread fleet that survived a retarget.
 - Action time ∝ `(2.5 × requiredHackingSkill × security + 500) / (skill + 50)`,
   then ×5 (hack), ×3.2 (grow), ×4 (weaken). At low levels, high-security
   servers are traps: iron-gym (security ~29) cost 13-16 min/action at level 109
