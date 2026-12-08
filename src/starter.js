@@ -53,10 +53,15 @@ function placeAgents(ns, target) {
   }
 
   let placed = 0
+  const noRoom = []
   for (const host of workHosts(ns)) {
-    const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host)
+    const maxRam = ns.getServerMaxRam(host)
+    const free = maxRam - ns.getServerUsedRam(host)
     const threads = Math.floor(free / perThread)
-    if (threads < 1) continue
+    if (threads < 1) {
+      noRoom.push(`${host}: ${free.toFixed(1)} of ${maxRam} GB free`)
+      continue
+    }
 
     try {
       if (host !== 'home') {
@@ -71,6 +76,13 @@ function placeAgents(ns, target) {
     } catch (error) {
       ns.tprint(`starter.js: failed to start ${AGENT_FILE} on ${host} (${error})`)
     }
+  }
+
+  // Silent failure is confusing: say why nothing was placed.
+  if (placed === 0 && noRoom.length > 0) {
+    const shown = noRoom.slice(0, 6).join(', ')
+    const rest = noRoom.length > 6 ? `, +${noRoom.length - 6} more` : ''
+    ns.tprint(`starter.js: target ${target}, but no host has room for an agent — free RAM: ${shown}${rest} (stale scripts? check with ps)`)
   }
 
   return placed
