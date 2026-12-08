@@ -59,6 +59,11 @@ on the refreshed state lives in **`STRATEGY.md`**.
   then ×5 (hack), ×3.2 (grow), ×4 (weaken). At low levels, high-security
   servers are traps: iron-gym (security ~29) cost 13-16 min/action at level 109
   while sigma-cosmetics costs ~17 s.
+- Action time is per-action and **thread-independent**: a weaken on phantasy
+  (req 100, S~17) takes ~7 min no matter how many threads run it. After a
+  retarget the fleet looks frozen (money and security bit-identical, agents
+  report $0) until the first weaken lands; the whole transient is ~15-20 min.
+  Don't panic-restart — check again after 20.
 - Hack percent = `((100 − security)/100) × ((skill − req + 1)/skill) / 240`.
 - `server.hackDifficulty` IS the security level (what getServerSecurityLevel
   returns). Min security is the stable floor agents weaken back to.
