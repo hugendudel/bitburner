@@ -42,6 +42,11 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - `src/agent.js` — worker (~2.4 GB/thread): weaken → grow → hack on one target;
   hacks above **90%** of max money (`HACK_AT_RATIO`), weakens at +0.5 security
   (`WEAKEN_BUFFER`), exits after 300 actions.
+- `src/hacknet.js` — hacknet auto-buyer (~6.7 GB): prices level/RAM/core/new-node
+  by marginal $/s-per-$ (RAM upgrades compound: each doubling ×1.035^ram) and
+  buys the best ROI while cash > reserve. Run on a freed purchased server
+  (`hwgw asdfgh`, `kill all`, `run hacknet.js [reserve] [maxNodes]`). Wiped by
+  aug installs — income pump, not a permanent investment.
 - `src/scan.js`, `hack.js`, `grow.js`, `weaken.js` — standalone manual tools.
 - No shared imports: every file is standalone (individually wget-able).
 
@@ -62,8 +67,11 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - Action time is per-action and **thread-independent**: a weaken on phantasy
   (req 100, S~17) takes ~7 min no matter how many threads run it. After a
   retarget the fleet looks frozen (money and security bit-identical, agents
-  report $0) until the first weaken lands; the whole transient is ~15-20 min.
-  Don't panic-restart — check again after 20.
+  report $0) until the first weaken lands. Then security collapses in one
+  cycle, and the money ramp to the 90% threshold is the long part: measured
+  doubling ~14-28 min per doubling, so $24M -> $540M took ~45-75 min with the
+  200-thread fleet. (The sim's 15-min transient estimate was ~4x optimistic —
+  rankings hold, transients don't.) Don't panic-restart; poll the save.
 - Hack percent = `((100 − security)/100) × ((skill − req + 1)/skill) / 240`.
 - `server.hackDifficulty` IS the security level (what getServerSecurityLevel
   returns). Min security is the stable floor agents weaken back to.
