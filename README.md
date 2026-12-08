@@ -28,7 +28,7 @@ you're ready:
 ### Quick start (auto-pull)
 
 1. On your `home` server, create `start.js` (`nano start.js`) and paste the
-   contents of [`start.js`](start.js) from this repository.
+   contents of [`src/start.js`](src/start.js) from this repository.
 2. Run it:
 
    ```

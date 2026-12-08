@@ -11,7 +11,8 @@
 // Re-run start.js any time to update the suite in-game. start.js updates
 // itself too: it is downloaded last, and wget only overwrites a file after
 // a fully successful download (the running copy keeps executing from
-// memory, so overwriting it mid-run is safe).
+// memory, so overwriting it mid-run is safe). A failed self-download only
+// skips the bootstrap's own update; the suite still launches.
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
 const FILES = ['starter.js', 'agent.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js']
@@ -28,13 +29,17 @@ export async function main(ns) {
   for (const file of FILES) {
     const downloaded = await ns.wget(`${BASE_URL}${file}?ts=${stamp}`, file)
     if (!downloaded) {
-      ns.tprint(`start.js: FAILED to download ${file} (is the repo public?)`)
-      ok = false
+      if (file === 'start.js') {
+        ns.tprint('start.js: could not update itself (not critical, continuing)')
+      } else {
+        ns.tprint(`start.js: FAILED to download ${file} (is the repo public?)`)
+        ok = false
+      }
     }
   }
 
   if (!ok) {
-    ns.tprint('start.js: some files are missing, not launching starter.js')
+    ns.tprint('start.js: some suite files are missing, not launching starter.js')
     return
   }
 
