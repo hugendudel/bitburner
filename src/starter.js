@@ -53,7 +53,8 @@ export async function main(ns) {
 
     const placed = placeAgents(ns, target)
     if (placed > 0) {
-      ns.tprint(`starter.js: target ${target}, ${placed} agent thread(s) placed`)
+      const fleet = fleetSummary(ns)
+      ns.tprint(`starter.js: target ${target}, placed ${placed} thread(s) this pass (${fleet.threads} threads on ${fleet.hosts} hosts total)`)
     }
 
     await ns.sleep(MANAGE_EVERY_MS)
@@ -87,6 +88,27 @@ function killAgents(ns) {
       // nothing running there, or no permission; fine
     }
   }
+}
+
+// Summarizes the currently running agent fleet (for logs).
+function fleetSummary(ns) {
+  let hosts = 0
+  let threads = 0
+  for (const host of workHosts(ns)) {
+    let onHost = 0
+    try {
+      for (const script of ns.ps(host)) {
+        if (script.filename === AGENT_FILE) onHost += script.threads
+      }
+    } catch {
+      // no access
+    }
+    if (onHost > 0) {
+      hosts++
+      threads += onHost
+    }
+  }
+  return { hosts, threads }
 }
 
 // Fills every host with as many agent threads as its free RAM allows.

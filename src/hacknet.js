@@ -10,7 +10,11 @@
 //
 //   hwgw asdfgh        (any purchased server)
 //   kill all           (only agent.js runs there)
-//   run hacknet.js [reserveUsd] [maxNodes]
+//   run hacknet.js [reserveUsd] [maxNodes] [maxTotalRamGb] [maxSpendUsd]
+//
+// Examples:
+//   run hacknet.js 0 6 8          buy only until total hacknet RAM >= 8 GB (Netburners invite), then exit
+//   run hacknet.js 1000000        keep $1M reserve, no other limits
 //
 // The manager tops leftover RAM back up with agent threads afterwards; that
 // is fine — scripts coexist as long as the RAM fits.
@@ -34,24 +38,53 @@ const MAX_BUYS_PER_PASS = 100 // bound one pass when income is huge
 export async function main(ns) {
   const reserve = Number(ns.args[0]) || 0
   const maxNodes = Number(ns.args[1]) || Infinity
+  const maxTotalRam = Number(ns.args[2]) || Infinity
+  const maxSpend = Number(ns.args[3]) || Infinity
+  let spent = 0
 
   while (true) {
-    const bought = spendPass(ns, reserve, maxNodes)
-    if (bought.count > 0) {
-      ns.tprint(`hacknet.js: ${bought.count} purchase(s), +$${bought.gain.toFixed(1)}/s -> $${bought.total.toFixed(0)}/s on ${ns.hacknet.numNodes()} nodes`)
+    const ramNow = totalRam(ns)
+    if (ramNow >= maxTotalRam) {
+      ns.tprint(`hacknet.js: goal reached (hacknet RAM ${ramNow} >= ${maxTotalRam} GB), exiting`)
+      return
     }
+    if (spent >= maxSpend) {
+      ns.tprint(`hacknet.js: spend limit reached ($${spent.toFixed(0)} >= $${maxSpend}), exiting`)
+      return
+    }
+
+    const bought = spendPass(ns, reserve, maxNodes, maxTotalRam, maxSpend - spent)
+    spent += bought.spent
+    if (bought.count > 0) {
+      ns.tprint(`hacknet.js: ${bought.count} purchase(s), +$${bought.gain.toFixed(1)}/s -> $${bought.total.toFixed(0)}/s on ${ns.hacknet.numNodes()} nodes, RAM ${totalRam(ns)} GB, spent $${spent.toFixed(0)}`)
+    }
+
+    if (totalRam(ns) >= maxTotalRam) {
+      ns.tprint(`hacknet.js: goal reached (hacknet RAM ${totalRam(ns)} >= ${maxTotalRam} GB), exiting`)
+      return
+    }
+    if (spent >= maxSpend) {
+      ns.tprint(`hacknet.js: spend limit reached ($${spent.toFixed(0)} >= $${maxSpend}), exiting`)
+      return
+    }
+
     await ns.sleep(POLL_MS)
   }
 }
 
 // One pricing pass: greedily buy the best-ROI purchase until nothing
 // affordable is left (or the pass budget runs out). Returns what was bought.
-function spendPass(ns, reserve, maxNodes) {
+function spendPass(ns, reserve, maxNodes, maxTotalRam, spendBudget) {
   let count = 0
   let gain = 0
+  let spent = 0
 
   for (let round = 0; round < MAX_BUYS_PER_PASS; round++) {
-    const cash = ns.getServerMoneyAvailable('home') - reserve
+    if (totalRam(ns) >= maxTotalRam) break
+    if (spent >= spendBudget) break
+
+    const cash = Math.min(ns.getServerMoneyAvailable('home') - reserve, spendBudget - spent)
+    if (cash <= 0) break
     const numNodes = ns.hacknet.numNodes()
 
     // Global production multiplier, derived from node 0's reported output so
@@ -64,30 +97,47 @@ function spendPass(ns, reserve, maxNodes) {
 
     let best = null
     const consider = (cost, gained, apply) => {
-      if (cost <= cash && gained / cost > (best ? best.roi : 0)) {
+      if (cost > 0 && cost <= cash && gained / cost > (best ? best.roi : 0)) {
         best = { cost, gained, apply, roi: gained / cost }
       }
     }
 
+    const ramGoalActive = maxTotalRam !== Infinity
     for (let i = 0; i < numNodes; i++) {
       const s = ns.hacknet.getNodeStats(i)
-      consider(ns.hacknet.getLevelUpgradeCost(i, 1), s.production / s.level, () => ns.hacknet.upgradeLevel(i))
+      if (!ramGoalActive) {
+        consider(ns.hacknet.getLevelUpgradeCost(i, 1), s.production / s.level, () => ns.hacknet.upgradeLevel(i))
+      }
       consider(ns.hacknet.getRamUpgradeCost(i, 1), s.production * (Math.pow(1.035, s.ram) - 1), () => ns.hacknet.upgradeRam(i))
-      consider(ns.hacknet.getCoreUpgradeCost(i, 1), s.production / (s.cores + 5), () => ns.hacknet.upgradeCore(i))
+      if (!ramGoalActive) {
+        consider(ns.hacknet.getCoreUpgradeCost(i, 1), s.production / (s.cores + 5), () => ns.hacknet.upgradeCore(i))
+      }
     }
-    if (numNodes < maxNodes) {
+    if (numNodes < maxNodes && !ramGoalActive) {
       consider(ns.hacknet.getPurchaseNodeCost(), 1.5 * mult, () => ns.hacknet.purchaseNode())
     }
 
     if (!best) break
-    best.apply()
-    count++
-    gain += best.gained
+    const result = best.apply()
+    const ok = result === true || (typeof result === 'number' && result !== -1)
+    if (ok) {
+      count++
+      gain += best.gained
+      spent += best.cost
+    } else {
+      break
+    }
   }
 
   let total = 0
   for (let i = 0; i < ns.hacknet.numNodes(); i++) total += ns.hacknet.getNodeStats(i).production
-  return { count, gain, total }
+  return { count, gain, total, spent }
+}
+
+function totalRam(ns) {
+  let ram = 0
+  for (let i = 0; i < ns.hacknet.numNodes(); i++) ram += ns.hacknet.getNodeStats(i).ram
+  return ram
 }
 
 // vim: set ft=javascript :
