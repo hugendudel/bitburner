@@ -22,7 +22,7 @@
 // download, so the running copy is never corrupted mid-run.
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
-const FILES = ['starter.js', 'agent.js', 'hacknet.js', 'cloud.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js', 'early-start.js']
+const FILES = ['starter.js', 'agent.js', 'hacknet.js', 'cloud.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'contract.js', 'start.js', 'early-start.js']
 
 export async function main(ns) {
   if (ns.getHostname() !== 'home') {

@@ -26,7 +26,7 @@
 // up with components but no farm.
 
 const BASE_URL = 'https://raw.githubusercontent.com/hugendudel/bitburner/master/src/'
-const FILES = ['starter.js', 'agent.js', 'hacknet.js', 'cloud.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'start.js', 'early-start.js']
+const FILES = ['starter.js', 'agent.js', 'hacknet.js', 'cloud.js', 'scan.js', 'hack.js', 'grow.js', 'weaken.js', 'contract.js', 'start.js', 'early-start.js']
 
 // Component set per BitNode (ns.getResetInfo().currentNode). Every node gets
 // starter.js + agent.js (the farm works everywhere); extra components are
