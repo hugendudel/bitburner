@@ -1,35 +1,32 @@
-# Handoff — Bitburner automation state
+# AGENTS.md — working in this repo
 
-Snapshot: 2026-12-08, measured through the Remote API. Numbers go stale fast —
-refresh live state before planning (see "Reconnect"). The long-term plan built
-on the refreshed state lives in **`STRATEGY.md`**.
+Instructions for AI agents (and humans) working on the Bitburner automation
+suite. Auto-loaded by OpenCode — keep it about *how to work here*, never about
+*what the current game state is*.
 
-## Current game state (refreshed 2026-12-08, save `f05838755aa11`)
+- **Plan of record:** `STRATEGY.md` (long-term strategy, phases, the seven
+  answers). **User-facing docs:** `README.md`.
+- **Never record live game state in any document.** It changes every minute —
+  the old `HANDOFF.md` snapshot was wrong within hours (home RAM, cash, fleet
+  size and contract list all moved between two fetches minutes apart). Fetch
+  state live instead (see *Live game access*). Progress lives in `git log`.
 
-- Player: hacking **175**, **~$16.5M** cash, no augmentations installed.
-  Active work is **Rob Store** crime (not faction work). Karma -9.53.
-  City/location: Sector-12 / Alpha Enterprises. TOR owned.
-- Hacknet: 6 nodes, all level 90, 1 core / 1 RAM, $135/s each → **$810/s**.
-  No longer the main income source.
-- Factions: **CyberSec** joined (rep 885.5); **Netburners** rumored, not joined.
-- Rooted: home + n00dles, foodnstuff, sigma-cosmetics, joesguns, nectar-net,
-  hong-fang-tea, harakiri-sushi, max-hardware, iron-gym, phantasy,
-  **silver-helix** (req 150, $1.125B cap), zer0, neo-net, CSEC,
-  `darkweb` + **15 purchased servers** (many with silly names). Home is now
-  **64 GB**; silver-helix 64 GB / 2 cores. Backdoors on n00dles and CSEC.
-  Next req gates: omega-net 217,
-  crush-fitness 273, the-hub 279.
-- The root-all change worked: `zer0` and `neo-net` (32 GB each) are rooted and
-  hosting 13 agent threads each on phantasy. Everything req ≤ 175 is rooted.
-- Programs: BruteSSH, FTPCrack, DeepscanV1, ServerProfiler, AutoLink, fl1ght.
-  Missing: relaySMTP ($5M), HTTPWorm ($30M), SQLInject ($250M).
-- Fleet: starter.js (manager, 5.5 GB) + **30 hosts / 200 agent threads, all on
-  `phantasy`** (ΣL² 2458 ≈ 2.8× the old fleet). The kill-by-pid fix
-  (`b6387ff`) cleared the stale 148-thread sigma-cosmetics fleet on restart.
-  **Measured income: ~$570K/s in the hack phase** (~37× the old $15.5K/s);
-  agents made $213M in the first ~35 min. Transient ($24M → $540M threshold)
-  took ~55 min.
-- Home: 16 GB. Manager ~5.2 GB, agent 2.4 GB/thread.
+## Repo conventions
+
+- Every file in `src/` is **standalone**: no shared imports, individually
+  wget-able into the game. Never add cross-file imports.
+- **v3 API only** (`ns.cloud.*`, `ns.format.number`, ...). When unsure about an
+  API, check `src/utils/APIBreaks/` and `src/NetscriptFunctions/` in the
+  official source.
+- **RAM cost = 1.6 GB base + SUM of every distinct `ns.*` function referenced**
+  (not the max per call). Keep the function set minimal, especially in entry
+  points that must fit the 8 GB starting home.
+- Verify every API/behavior claim two ways before committing:
+  1. the official game source at
+     `/home/harm/git/github/bitburner-official/bitburner-src`, and
+  2. the live game through the bridge (`calculateRam`, or run a probe script).
+- Deploy = `git push` (the game wgets from `raw.githubusercontent.com`); see
+  *Live game access* below.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
 
@@ -69,7 +66,8 @@ on the refreshed state lives in **`STRATEGY.md`**.
   else upgrades the smallest server. `start.js` launches it on BN1 with a $5M
   reserve (for relaySMTP). Wiped by aug installs.
 - `src/scan.js`, `hack.js`, `grow.js`, `weaken.js` — standalone manual tools.
-- No shared imports: every file is standalone (individually wget-able).
+- `tools/sim.js` — fleet simulator (see *Live game access*).
+- `tools/saveinfo.js` — live game state snapshot (see *Live game access*).
 
 ## Hard-won facts (verified against the official game source)
 
@@ -81,6 +79,9 @@ on the refreshed state lives in **`STRATEGY.md`**.
   script on a host, enumerate `ns.ps(host)` and kill by pid
   (`killWorkerScriptByPid` has no host/permission check). Cost us a stale
   148-thread fleet that survived a retarget.
+- `ns.spawn` kills the calling script **before** launching the child, so the
+  child gets the caller's RAM back (NetscriptFunctions.ts:646). Used for the
+  early-start → start → starter hand-offs.
 - Action time ∝ `(2.5 × requiredHackingSkill × security + 500) / (skill + 50)`,
   then ×5 (hack), ×3.2 (grow), ×4 (weaken). At low levels, high-security
   servers are traps: iron-gym (security ~29) cost 13-16 min/action at level 109
@@ -90,9 +91,9 @@ on the refreshed state lives in **`STRATEGY.md`**.
   retarget the fleet looks frozen (money and security bit-identical, agents
   report $0) until the first weaken lands. Then security collapses in one
   cycle, and the money ramp to the 90% threshold is the long part: measured
-  doubling ~14-28 min per doubling, so $24M -> $540M took ~45-75 min with the
-  200-thread fleet. (The sim's 15-min transient estimate was ~4x optimistic —
-  rankings hold, transients don't.) Don't panic-restart; poll the save.
+  doubling ~14-28 min per doubling. (The sim's transient estimates were ~4x
+  optimistic — rankings hold, transients don't.) Don't panic-restart; poll the
+  save.
 - Hack percent = `((100 − security)/100) × ((skill − req + 1)/skill) / 240`.
 - `server.hackDifficulty` IS the security level (what getServerSecurityLevel
   returns). Min security is the stable floor agents weaken back to.
@@ -106,8 +107,7 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - Hacking skill = `floor(mult × (32·ln(exp + 534.6) − 200))`. Skill is linear in
   the multiplier, so stacking hacking augs is the real long-term leveling
   accelerator.
-- Faction hacking rep/h ≈ `hacking × 18.46` focused (`×0.8` unfocused). At
-  hacking 132 that is ~2,400 rep/h.
+- Faction hacking rep/h ≈ `hacking × 18.46` focused (`×0.8` unfocused).
 - Grow is multiplicative: `money = (money + threads) × exp(adj·growth/100·
   threads)`, `adj` clamped at `log1p(0.0035)` (growth effectively maxed for
   security ≤ 8.57). Failed hack costs time only. Hack drain = percent × money
@@ -119,14 +119,13 @@ on the refreshed state lives in **`STRATEGY.md`**.
   disaster (req 100, security 25 → grow from near-zero takes ~2.4 h), not from
   the ratio itself. Target scoring must be grow-aware: a rich cap with slow
   growth is a trap.
-- Hack chance = `((1.75×skill − req)/(1.75×skill)) × ((100−S)/100)` — phantasy
-  at skill 180/S 7 = 63.5%, climbing with skill. Failed hack: time + 25% exp
-  only, **no** security change. Successful hacks fortify `+0.002×threads`
-  (capped at 1/percent), which at fleet scale pushes security past min+buffer
-  and triggers weaken cycles: the fleet oscillates hack↔weaken (measured sec
-  7.0↔7.9), so measured income sits well below the naive drain formula. The
-  sim ranked targets right but overrated absolute income (no oscillation
-  model) — trust measurements for $/s, the sim for rankings.
+- Hack chance = `((1.75×skill − req)/(1.75×skill)) × ((100−S)/100)`. Failed
+  hack: time + 25% exp only, **no** security change. Successful hacks fortify
+  `+0.002×threads` (capped at 1/percent), which at fleet scale pushes security
+  past min+buffer and triggers weaken cycles: the fleet oscillates hack↔weaken,
+  so measured income sits well below the naive drain formula. The sim ranked
+  targets right but overrated absolute income (no oscillation model) — trust
+  measurements for $/s, the sim for rankings.
 - Fleet power is quadratic in threads: a T-thread agent.js runs T concurrent
   loops whose actions each use ALL T threads → T loops × T power. 13-thread
   script ≈ 19× one 3-thread script on the same RAM. Host size matters more
@@ -139,9 +138,20 @@ on the refreshed state lives in **`STRATEGY.md`**.
   8/32/128 GB depending on SF1/SF9.
 - `w0r1d_d43m0n` is hidden from scripts without the Red Pill, but terminal
   `backdoor` still requires hacking 3000, admin rights and all 5 ports.
+- Coding contracts: `ns.ls(host, '.cct')` and the whole `ns.codingcontract`
+  API need **no root/admin** — contracts on company servers (e.g. nwo) can be
+  read and solved from anywhere on the network. `attempt` converts string
+  answers via the type's `convertAnswer` but passes native values straight to
+  `validateAnswer`; failed attempts increment `tries` and the contract
+  **self-destructs** at the max (10 default; some types differ).
 
-## Reconnect (any OpenCode session on this machine)
+## Live game access & tooling
 
+- **Current game state:** `node tools/saveinfo.js` (on this machine; token is
+  picked up from the bridge's systemd unit, or pass `--token` / `$BB_TOKEN`).
+  Prints player stats, faction joins/invites, per-server free RAM, running
+  scripts and coding contracts — straight from the live save. Use this instead
+  of reading numbers out of any document.
 - Bridge: systemd user service `bitburner-mcp-bridge`
   (`/home/harm/git/github/bitburner-mcp-server`, JoshuaGreeff's project).
   WS listener `127.0.0.1:12525`; in-game: Options → Remote API → hostname
@@ -151,60 +161,16 @@ on the refreshed state lives in **`STRATEGY.md`**.
 - OpenCode MCP server `bitburner` (global config): tools pushFile, getFile,
   getFileNames, deleteFile, getAllFiles, calculateRam, getDefinitionFile,
   getSaveFile, getAllServers, health_check.
-- `getSaveFile` returns gzip (binary:true): decompress with node zlib;
-  extractor scripts lived in `/tmp/opencode/bb-check/` (diag*.js) — recreate
-  if cleaned. The validated fleet simulator is committed at **`tools/sim.js`**
-  (exact game formulas, discrete-event; `node tools/sim.js` prints target
-  rankings; edit TARGETS/FLEET to model changes). It predicted $15,462/s on
-  sigma-cosmetics r=0.05 vs ~$15,500/s measured live.
+- REST shortcuts: `POST /api/file/write` `{filename, content, server}` to push
+  a script, `POST /api/remote/calculateRam` `{filename, server}` for its RAM
+  cost, `POST /api/remote/getSaveFile` for the save (gzip bytes encoded
+  latin-1 — `tools/saveinfo.js` shows the decode).
+- `tools/sim.js` — validated fleet simulator (exact game formulas,
+  discrete-event; `node tools/sim.js` prints target rankings; edit
+  TARGETS/FLEET to model changes). It predicted $15,462/s on sigma-cosmetics
+  r=0.05 vs ~$15,500/s measured live. Rankings: trust it. Absolute income and
+  transients: measure live.
 - Deploy loop: edit in repo → `git push` → in-game `run early-start.js` (fresh
   suite + clean restart: it clears the network and relaunches everything for
   the current BitNode), or pushFile the changed file via the API and restart
   just that script (`kill <file>` + `run <file> [args]`).
-
-## Strategy
-
-The seven strategy questions are answered in **`STRATEGY.md`**. Summary:
-
-1. **Hacknet:** buy only the 2 RAM upgrades needed for the Netburners invite
-   (~$60k), then stop. Cloud servers are ~8× better ROI and hacknet nodes are
-   wiped on every augmentation install. Revisit after SF9.
-2. **Factions:** CyberSec (done) → Netburners → Sector-12 ($15M) → Tian Di Hui
-   → NiteSec (216) → Black Hand (361) → BitRunners (509). First install batch:
-   CyberSec `BitWire` + `SynapticEnhancement` + `Neurotrainer1` (~$38.7M,
-   3,750 rep, buy expensive first).
-3. **Leveling:** agents are the XP engine; keep them on the money target and
-   briefly move to `n00dles`/`joesguns` for level gates. Courses are not worth
-   it. Faction work runs in parallel with scripts.
-4. **Targets (sim-ranked at the new policy, $/s):** `phantasy` (~1.63M) →
-   `max-hardware` (~1.09M) → `harakiri-sushi` (~955K) → `zer0` (~777K, needs
-   root) → `iron-gym` (~602K) → … → `sigma-cosmetics` (~302K) → `n00dles`
-   (~233K, hack-limited despite sg 3000). Then `silver-helix` (150) →
-   `omega-net` (217) → `the-hub` (279) → `netlink`/`lexo-corp` (403/698).
-   `starter.js` now computes this ranking live; the list is for planning.
-5. **Contracts:** add later (money + faction rep). **Bladeburner:** not this run
-   (needs SF6/SF7). **Backdoors:** yes, as level allows, for faction invites.
-6. **Economy:** cloud servers first ($55k/GB, 10 slots left), then home RAM,
-   then hacknet.
-7. **Endgame:** accumulate augmentation multipliers until re-leveling to hacking
-   3000 is quick, then backdoor `w0r1d_d43m0n` with all 5 port programs. After
-   SF1: BN2 → BN4 → BN3 → BN9 → BN5 → BN6/7 → BN10.
-
-### Immediate Phase 0
-
-- [x] Retarget the fleet to the best grow-aware target (sim: `phantasy`, not
-  `harakiri-sushi`) and raise `HACK_AT_RATIO` to 0.9 + `WEAKEN_BUFFER` to 0.5.
-  Done (`41a9370` + kill fix `b6387ff`); fleet unified on phantasy.
-- [x] `starter.js` roots every candidate, not just the chosen target — adds
-  `neo-net` and `zer0` (2 × 13 threads ≈ +38% fleet power → phantasy ≈
-  $2.2M/s projected).
-- [ ] Switch active work from Rob Store crime to CyberSec hacking work.
-- [ ] Buy 2 hacknet RAM upgrades for the Netburners invite; buy cloud RAM with
-  cash.
-- Deferred (sim numbers): HWGW batching by `starter.js` — only ~10-15%
-  headroom (weaken-clamping overhead; buffer 0.15→1.0 gave +9% on sigma) vs
-  the 18× (ratio) and 5.5× (retarget) already captured. Revisit only if the
-  fleet outgrows single-target loops.
-- Next income steps after the fleet restart: hacknet node audit (6 nodes lvl 90
-  is under-leveled for $5.9M cash), coding contracts (23 available: Stock
-  Trader I, Caesar Cipher, RLE, Subarray Max, Prime Factor).

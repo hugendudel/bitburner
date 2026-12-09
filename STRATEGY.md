@@ -1,86 +1,59 @@
 # Bitburner long-term strategy
 
-Snapshot: **2026-12-08**, measured live through the Remote API (save
-`f05838755aa11`). Numbers go stale fast; refresh before acting on them (see
-`HANDOFF.md` → "Reconnect").
-
-This document is the answer to the seven open questions in `HANDOFF.md`,
-grounded in that live state and in the official game source (v3.1.0 dev).
-
----
-
-## 1. Live state this plan is based on
-
-| Thing | Value |
-|---|---|
-| Hacking | **132** (exp 31,772) |
-| Cash | **$1.09M** |
-| Playtime | ~5.25 h total (no augmentation installs yet) |
-| Active work | **Rob Store** crime (not faction work) |
-| City / location | Sector-12 / Alpha Enterprises |
-| Karma | -9.53 |
-| CyberSec | joined, **885.5 rep** |
-| Netburners | rumored, not joined |
-| Hacknet | 6 nodes, all L90 / 1 RAM / 1 core → $135/s each = **$810/s** |
-| Rooted hosts | home + 12 real servers + `darkweb` + **15 cloud servers** |
-| Cloud servers | 15 × 8 GB (limit is 25) |
-| Agent fleet | **128 threads**, all on `sigma-cosmetics` |
-| Programs | BruteSSH, FTPCrack, DeepscanV1, ServerProfiler, AutoLink, fl1ght (TOR owned) |
-| Missing programs | relaySMTP ($5M), HTTPWorm ($30M), SQLInject ($250M) |
-| Backdoors | n00dles, CSEC |
-
-Two reachable, rootable servers are **not rooted**: `neo-net` and `zer0`
-(1 port each, 32 GB each). `starter.js` only roots the single best target, so
-they never get picked up.
-
-`HANDOFF.md`'s older numbers (hacking 113, $1.1–1.2M, 4 cloud servers,
-Shoplift) are stale. Trust the live save, not the handoff snapshot.
+Plan of record for this repo, drafted 2026-12-08 and grounded in the official
+game source (v3.1.0 dev). Numbers in this document are historical estimates
+from that draft — game state moves every minute, so fetch the live state with
+`node tools/saveinfo.js` (see `AGENTS.md`) before acting on anything. Working
+progress lives in `git log`, not in this file.
 
 ---
 
-## 2. Diagnosis: the bottleneck is the farm
+## 1. State this plan was drafted from (historical)
 
-All 128 threads are on `sigma-cosmetics` with `HACK_AT_RATIO = 0.05`. That is
-the worst combination at this stage:
+Early BitNode 1: hacking ~132, ~$1.1M cash, no augmentations installed, 15 ×
+8 GB cloud servers, fleet on `sigma-cosmetics` at `HACK_AT_RATIO = 0.05`.
+The plan below assumes that shape of game. If the live state looks very
+different (higher level, augs installed, other BitNode), re-derive the
+applicable phase from the live save before following it.
 
-- `sigma-cosmetics` has `serverGrowth = 10`. Grow is **multiplicative**, so
-  growing from 5% money wastes almost all of the thread-time. With the full
-  128-thread fleet, one grow cycle multiplies money by only **×1.046**.
-  Refilling 5% → full takes ~66 grow actions (~50 min).
-- One 128-thread hack on sigma steals ~50% of the money in ~15 s, so money is
-  immediately back at the floor and the cycle repeats.
-- On `harakiri-sushi` (`serverGrowth = 40`, $100M cap) the same grow is
-  **×1.20**; refilling from ~35% takes ~2.4 grow actions (~3.5 min) and a hack
-  steals ~35%. Model estimate: **~$42k/s vs ~$16k/s** on sigma — about 2.6×,
-  roughly **$150M/h**, before adding hosts.
+---
 
-The comment in `agent.js` ("hacking early and often beats waiting until the
-target is nearly full") is incorrect for multiplicative grow. A high threshold
-(~0.9) is better on almost every early server; it is only roughly neutral on
-the low-growth, high-cap servers.
+## 2. Policy rationale (why the farm works the way it does)
+
+- **Grow is multiplicative**, so growing from a low money level wastes almost
+  all of the thread-time (on a `serverGrowth = 10` server, one full-fleet grow
+  cycle multiplies money by only ~1.05). "Hack early and often" (low
+  `HACK_AT_RATIO`) is therefore wrong: steady-state income equals grow
+  throughput × the share of the cap the fleet holds, and equilibrium money
+  scales ~18× from r=0.05 to r=0.9 on the same fleet (`tools/sim.js` + live
+  measurements). `agent.js` hacks at 90% (`HACK_AT_RATIO = 0.9`).
+- **Target scoring must be grow-aware** (prefer high `serverGrowth` and low
+  min security, not raw `maxMoney`): a rich cap with slow growth is a trap
+  (iron-gym: req 100 / security 25 → grow from near-zero takes ~2.4 h).
+  `starter.js` scores with `farmScore` = min(grow throughput, hack throughput),
+  mirroring the game's grow/hack formulas.
+- **Roots are free**: `starter.js` roots every candidate the player is leveled
+  for; rooted servers double as agent hosts, so root-all strictly adds fleet
+  capacity.
 
 ---
 
 ## 3. The plan
 
-### Phase 0 — next 30–60 minutes
+### Phase 0 — first fixes
 
-1. **Retarget + threshold.** Point the fleet at `harakiri-sushi` and set
-   `HACK_AT_RATIO` to ~0.9. Better: make the target score grow-aware (prefer
-   high `serverGrowth` and low min security, not raw `maxMoney`).
-2. **Root everything.** Make `starter.js` root *every* candidate, not just the
-   chosen target. This adds `neo-net` + `zer0` (+64 GB ≈ +26 threads) and every
-   future rootable host.
-3. **Netburners invite.** Buy RAM 1→2 on two hacknet nodes (~$30k each). Total
-   hacknet RAM goes 6 → 8; cores (6) and levels (540) already qualify.
-4. **Switch work to faction work.** Stop Rob Store and do **hacking work for
-   CyberSec**. 885 → 1,000 rep takes ~3 minutes at ~2,400 rep/h; continue to
-   3,750 for `BitWire` (~1.2 h).
-5. **Spend cash on cloud RAM.** $55k/GB, 10 slots left. 8 GB = $440k,
-   16 GB = $880k, 32 GB = $1.76M. Buy `relaySMTP` ($5M) as soon as possible —
-   it opens all 3-port servers.
-
-Expected result: roughly 2.5–3× current farm income, i.e. well over $150M/h.
+1. **Retarget + threshold.** Grow-aware target scoring and `HACK_AT_RATIO`
+   0.9 + `WEAKEN_BUFFER` 0.5 — done (`41a9370`, kill-by-pid fix `b6387ff`).
+2. **Root everything.** `starter.js` roots *every* candidate, not just the
+   chosen target — done (roots are free and rooted servers host agents).
+3. **Netburners invite.** `hacknet.js` goal mode buys the 2 RAM upgrades and
+   exits (`run hacknet.js 0 6 8`); `start.js` launches hacknet + cloud
+   automatically on BN1.
+4. **Faction work.** Manual: run hacking work for a joined faction (rep/h ≈
+   hacking × 18.46 focused) alongside the scripts — no trade-off.
+5. **Cloud RAM.** `cloud.js` (auto-launched on BN1 with a $5M reserve) buys /
+   upgrades purchased servers while cash allows; relaySMTP ($5M) opens all
+   3-port servers.
 
 ### Phase 1 — first augmentation cycle (next few hours)
 
@@ -88,7 +61,7 @@ Expected result: roughly 2.5–3× current farm income, i.e. well over $150M/h.
   pays back in minutes. Home RAM is ~$199k/GB at 16 GB and resets on a BitNode
   change; buy it later (cloud slots full, or a bigger home controller needed).
 - **Factions to pick up now:**
-  - **CyberSec** (done) — cheap hacking augs.
+  - **CyberSec** — cheap hacking augs (first join).
   - **Netburners** (cheap invite) — skip its hacknet augs for now.
   - **Sector-12** at $15M — `WiredReflexes`, and `CashRoot` ($1M starting money
     after every install, great QoL).
@@ -101,7 +74,7 @@ Expected result: roughly 2.5–3× current farm income, i.e. well over $150M/h.
   `10 + 7.5×1.9 + 4×3.61 ≈ $38.7M`, requiring 3,750 CyberSec rep (~1.2 h).
 - **What an install wipes:** money, programs, TOR, cloud servers, hacknet nodes
   and faction reputation. **What it keeps:** home RAM, installed augmentations
-  and faction favor. Re-run `start.js` afterwards.
+  and faction favor. Re-run `early-start.js` afterwards.
 - Do not install for a single augmentation; 3–5 is the early sweet spot.
 
 ### Phase 2 — the augmentation loop
@@ -162,9 +135,11 @@ Expected result: roughly 2.5–3× current farm income, i.e. well over $150M/h.
    and only briefly move it to `n00dles`/`joesguns` to hit specific gates
    (150/216/279/361/509). Courses are not worth it. Faction work for rep runs
    in parallel with scripts, so there is no trade-off.
-4. **Target roadmap:** `sigma` → `harakiri-sushi` now → `max-hardware` /
+4. **Target roadmap:** prefer high `serverGrowth`; a typical early order is
+   low-growth starter servers → `harakiri-sushi` → `max-hardware` /
    `phantasy` → `silver-helix` → `omega-net` → `the-hub` → `netlink` /
-   `lexo-corp`. Prefer high `serverGrowth`.
+   `lexo-corp`. `starter.js` computes the ranking live; the list is for
+   planning only.
 5. **Contracts / Bladeburner / backdoors:** contracts yes, later (money +
    faction rep; a scanner/solver is the next project after the farm). Do not
    test Bladeburner this run (needs SF6/7). Backdoors yes as level allows, for
@@ -180,16 +155,20 @@ Expected result: roughly 2.5–3× current farm income, i.e. well over $150M/h.
 
 ## 5. Code roadmap
 
-Biggest wins in the repo, in order:
+Biggest wins in the repo, in order (what is done lives in `git log`):
 
-1. **`starter.js` — root-all + grow-aware scoring.** Root every candidate, and
-   score targets with grow speed (`serverGrowth`, min security) instead of
-   "hack at full money".
-2. **`agent.js` — raise `HACK_AT_RATIO` to ~0.9** as the immediate fix.
-3. **Replace the per-host threshold agents with a coordinated HWGW batcher**
-   (or a shared controller). The 27 independent agents currently hack/grow out
-   of sync and waste thread-time; this is the biggest remaining multiplier
-   after the retarget.
+1. **`starter.js` — root-all + grow-aware scoring.** (done)
+2. **`agent.js` — raise `HACK_AT_RATIO` to ~0.9.** (done)
+3. **Bootstrap orchestration** — `early-start.js` minimal entry point +
+   `start.js` per-BitNode orchestrator, `hacknet.js` goal mode, `cloud.js`
+   auto-buyer. (done)
+4. **Contract scanner/solver** (`src/contract.js`) — solve every coding
+   contract type from anywhere on the network (the `ns.codingcontract` API
+   needs no root); money + faction rep income between farm restarts.
+5. **Coordinated HWGW batcher** (or a shared controller) — deferred: sim says
+   only ~10-15% headroom (weaken-clamping overhead) vs the 18× (ratio) and
+   5.5× (retarget) already captured. Revisit only if the fleet outgrows
+   single-target loops.
 
 ---
 
