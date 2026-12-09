@@ -13,13 +13,14 @@ If you want to play the game itself - click on the name above.
 
 A minimal early-game set, dependency-free — every script stands on its own.
 Written against the current Bitburner v3 API (the `ns.cloud`, `ns.format` and
-`ns.ui` interfaces included). Put all five files on your `home` server and
-you're ready:
+`ns.ui` interfaces included). `start.js` pulls the whole suite for you:
 
 | Script | What it does |
 | --- | --- |
 | `starter.js` | The manager: picks the best server it can root, then places `agent.js` workers on home and every rooted server; re-targets as you level up |
 | `agent.js` | The worker: weakens/grows/hacks its target on autopilot until it is time to be replaced |
+| `hacknet.js` | Auto-buys hacknet upgrades by best $/s-per-$ ROI (run manually; see header) |
+| `cloud.js` | Auto-buys/upgrades purchased cloud servers (run manually; see header) |
 | `scan.js` | Prints a table of every server on the network (level, security, money, RAM, ports, root) |
 | `hack.js` | Standalone tool: hacks a target until it is nearly empty |
 | `grow.js` | Standalone tool: grows a target's money until it is full |
@@ -49,9 +50,8 @@ you're ready:
 
 ### Manual install
 
-Alternatively, copy `starter.js`, `agent.js`, `scan.js`, `hack.js`, `grow.js`
-and `weaken.js` into the game yourself (create each file on `home` and paste,
-or drag-and-drop), then run the automation from home:
+Alternatively, copy the files in `src/` into the game yourself (create each
+file on `home` and paste, or drag-and-drop), then run the automation from home:
 
 ```
 run starter.js
@@ -62,11 +62,11 @@ Watch what it picks with `run scan.js` any time. Stop it with `kill starter.js`.
 `starter.js` works from the 8 GB `home` server alone: it earns root on the
 best target it can reach, then puts an `agent.js` worker on home and on every
 server you have root on. Each agent works its target on autopilot — weaken
-while security is above minimum, grow while money is below 5% of maximum, hack
-above that. (The low hack threshold matters: income is capped by how fast the
-target's money grows anyway, so hacking early beats waiting hours for a full
-server.) As your hacking level grows, the manager moves everyone to richer
-servers.
+while security is above minimum, grow while money is below 90% of maximum, hack
+above that. (The high threshold matters: in steady state income equals grow
+throughput times the money share the fleet holds, so hacking near-full pays
+far more than skimming a near-empty server.) As your hacking level grows, the
+manager moves everyone to richer servers.
 
 The split exists because of how Bitburner counts RAM: every script costs a
 1.6 GB base plus the cost of every function it references. The manager needs
