@@ -33,8 +33,19 @@ on the refreshed state lives in **`STRATEGY.md`**.
 
 ## What's built (repo: github.com/hugendudel/bitburner, branch master)
 
-- `src/start.js` — bootstrap: wgets the whole suite from GitHub (self-updates;
-  lives at repo root in-game as home:start.js), launches starter.js.
+- `src/early-start.js` — minimal entry point (~3.9 GB, fits the 8 GB starting
+  home): wgets the whole suite from GitHub (self-updates), then hands over —
+  `ns.spawn` kills the spawner first so the child gets its RAM back. If
+  `start.js` (~8.5 GB) fits it spawns `start.js no-download`; otherwise it
+  starts `starter.js` alone (and never starts a second manager — if one is
+  already running it tells you to kill + re-run).
+- `src/start.js` — orchestrator (~8.5 GB): wgets/refreshes the suite (or skips
+  it with the `no-download` arg), detects the BitNode via
+  `ns.getResetInfo().currentNode`, `killall`s every running script on the whole
+  scanned network, then launches the per-BitNode `COMPONENTS` set (BN1:
+  `hacknet.js` + `cloud.js 5000000`) on the roomiest hosts — each placement
+  keeps room for `starter.js` on home — and finally `spawn`s `starter.js`.
+  Other BitNodes get `starter.js` only until entries are added to COMPONENTS.
 - `src/starter.js` — manager (~5.1 GB): discovers the network, roots **every**
   candidate the player is leveled for (port programs + nuke — roots are free
   and rooted servers double as agent hosts), scores targets by sustained
@@ -47,9 +58,16 @@ on the refreshed state lives in **`STRATEGY.md`**.
   (`WEAKEN_BUFFER`), exits after 300 actions.
 - `src/hacknet.js` — hacknet auto-buyer (~6.7 GB): prices level/RAM/core/new-node
   by marginal $/s-per-$ (RAM upgrades compound: each doubling ×1.035^ram) and
-  buys the best ROI while cash > reserve. Run on a freed purchased server
-  (`hwgw asdfgh`, `kill all`, `run hacknet.js [reserve] [maxNodes]`). Wiped by
+  buys the best ROI while cash > reserve. Optional goal args:
+  `run hacknet.js [reserve] [maxNodes] [maxTotalRamGb] [maxSpendUsd]` — with a
+  RAM goal it buys RAM upgrades only and exits when reached (e.g. `0 6 8` for
+  the Netburners invite). `start.js` launches it automatically on BN1. Wiped by
   aug installs — income pump, not a permanent investment.
+- `src/cloud.js` — purchased-server auto-buyer/upgrader (~8.6 GB, v3 `ns.cloud`
+  API): buys/upgrades to the largest affordable power-of-two RAM tier while
+  cash > reserve (`run cloud.js [reserveUsd] [maxRamGb]`); prefers empty slots,
+  else upgrades the smallest server. `start.js` launches it on BN1 with a $5M
+  reserve (for relaySMTP). Wiped by aug installs.
 - `src/scan.js`, `hack.js`, `grow.js`, `weaken.js` — standalone manual tools.
 - No shared imports: every file is standalone (individually wget-able).
 
@@ -139,8 +157,10 @@ on the refreshed state lives in **`STRATEGY.md`**.
   (exact game formulas, discrete-event; `node tools/sim.js` prints target
   rankings; edit TARGETS/FLEET to model changes). It predicted $15,462/s on
   sigma-cosmetics r=0.05 vs ~$15,500/s measured live.
-- Deploy loop: edit in repo → `git push` → in-game `run start.js` (or pushFile
-  the changed file via the API, then `kill starter.js` + `run starter.js`).
+- Deploy loop: edit in repo → `git push` → in-game `run early-start.js` (fresh
+  suite + clean restart: it clears the network and relaunches everything for
+  the current BitNode), or pushFile the changed file via the API and restart
+  just that script (`kill <file>` + `run <file> [args]`).
 
 ## Strategy
 

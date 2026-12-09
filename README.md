@@ -17,6 +17,8 @@ Written against the current Bitburner v3 API (the `ns.cloud`, `ns.format` and
 
 | Script | What it does |
 | --- | --- |
+| `early-start.js` | The minimal entry point (~3.9 GB, fits the 8 GB starting home): downloads the suite, then hands over to `start.js` if it fits, otherwise starts `starter.js` alone |
+| `start.js` | The orchestrator: downloads/refreshes the suite, clears every running script on the network, then launches the per-BitNode component set (`hacknet.js`, `cloud.js`, ...) followed by `starter.js` |
 | `starter.js` | The manager: picks the best server it can root, then places `agent.js` workers on home and every rooted server; re-targets as you level up |
 | `agent.js` | The worker: weakens/grows/hacks its target on autopilot until it is time to be replaced |
 | `hacknet.js` | Auto-buys hacknet upgrades by best $/s-per-$ ROI (run manually; see header) |
@@ -28,19 +30,39 @@ Written against the current Bitburner v3 API (the `ns.cloud`, `ns.format` and
 
 ### Quick start (auto-pull)
 
-1. On your `home` server, create `start.js` (`nano start.js`) and paste the
-   contents of [`src/start.js`](src/start.js) from this repository.
+1. On your `home` server, create `early-start.js` (`nano early-start.js`) and
+   paste the contents of [`src/early-start.js`](src/early-start.js) from this
+   repository.
 2. Run it:
 
    ```
-   run start.js
+   run early-start.js
    ```
 
    It downloads the whole suite into the game — always the newest version from
-   this repository — and launches `starter.js`. Re-run `start.js` any time to
-   update the in-game copy; it updates itself too (it is downloaded last, and
-   `wget` only overwrites a file after a fully successful download, so the
-   running copy is never corrupted mid-run).
+   this repository — then hands over based on what fits in RAM. `ns.spawn`
+   kills the spawning script first, so the child gets its RAM back; that is
+   why the tiny `early-start.js` (~3.9 GB) can always run, even on the 8 GB
+   starting home:
+
+   - If the full orchestrator `start.js` (~8.5 GB) fits, it takes over: it
+     clears every running script on the network, then launches the component
+     set for the current BitNode (detected via
+     `ns.getResetInfo().currentNode`). On BitNode 1 that is `hacknet.js` and
+     `cloud.js` on the roomiest hosts, plus `starter.js` last — the manager
+     fills every leftover host with agent threads, so it goes last or the
+     components would not fit. Other BitNodes currently get `starter.js`
+     only; add entries to `COMPONENTS` in `start.js` as new nodes get scripts.
+   - If it does not fit (small home), `early-start.js` starts `starter.js`
+     alone (the farm works everywhere; the income components simply do not fit
+     yet). It never starts a second manager — if `starter.js` is already
+     running, it tells you to `kill starter.js` and re-run for a clean restart.
+
+   Re-run `early-start.js` any time to update the in-game copy and restart
+   cleanly. It updates itself too (it is downloaded last, and `wget` only
+   overwrites a file after a fully successful download, so the running copy is
+   never corrupted mid-run). `start.js` can also be run directly on homes big
+   enough for it — same clear-and-launch behaviour, minus the download skip.
 
    `starter.js` also heals itself: if `agent.js` is missing on the host it
    runs on, it downloads it from this repository before placing any agents.
