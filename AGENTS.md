@@ -66,10 +66,13 @@ suite. Auto-loaded by OpenCode — keep it about *how to work here*, never about
   else upgrades the smallest server. `start.js` launches it on BN1 with a $5M
   reserve (for relaySMTP). Wiped by aug installs.
 - `src/scan.js`, `hack.js`, `grow.js`, `weaken.js` — standalone manual tools.
-- `src/contract.js` — coding-contract scanner/solver (~22 GB, manual run):
+- `src/contract.js` — coding-contract scanner/solver (~22 GB):
   BFS-scans the network, solves every `.cct` with a solver ported 1:1 from
   the game source. All 30 current types supported; unknown types are skipped
   (never guess — failed attempts burn tries and contracts self-destruct).
+  One-shot (`contract.js [host]`) or persistent watcher (`contract.js watch
+  [min]`, default 5 min); the watcher is a BN1 component in `start.js`
+  (launched when it fits) and never retries a contract that failed once.
 - `tools/sim.js` — fleet simulator (see *Live game access*).
 - `tools/saveinfo.js` — live game state snapshot (see *Live game access*).
 - `tools/test-contracts/` — offline validation harness for `src/contract.js`:

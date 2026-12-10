@@ -24,7 +24,7 @@ Written against the current Bitburner v3 API (the `ns.cloud`, `ns.format` and
 | `hacknet.js` | Auto-buys hacknet upgrades by best $/s-per-$ ROI (run manually; see header) |
 | `cloud.js` | Auto-buys/upgrades purchased cloud servers (run manually; see header) |
 | `scan.js` | Prints a table of every server on the network (level, security, money, RAM, ports, root) |
-| `contract.js` | Solves every coding contract on the network (~22 GB; the contract APIs need no root, so company-server contracts work too). Run manually: `run contract.js` |
+| `contract.js` | Solves every coding contract on the network (~22 GB; the contract APIs need no root, so company-server contracts work too). One pass: `run contract.js`; keeps watching: `run contract.js watch` (start.js launches it automatically on BN1) |
 | `hack.js` | Standalone tool: hacks a target until it is nearly empty |
 | `grow.js` | Standalone tool: grows a target's money until it is full |
 | `weaken.js` | Standalone tool: weakens a target until its security is minimal |

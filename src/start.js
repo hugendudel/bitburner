@@ -43,6 +43,11 @@ const COMPONENTS = {
     // Cloud server buyer: keep $5M back for relaySMTP ($5M, dark web).
     // Wiped by aug installs too.
     { file: 'cloud.js', args: [5000000] },
+    // Contract solver: watches for new coding contracts and solves them
+    // within minutes (~22 GB; needs no root, so company-server contracts
+    // work too). Skipped automatically on homes too small to hold it —
+    // run `contract.js` manually there.
+    { file: 'contract.js', args: ['watch'] },
   ],
 }
 

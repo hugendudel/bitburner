@@ -7,8 +7,13 @@
 // on company servers (nwo, microdyne, ...) can be solved from anywhere.
 //
 // Usage:
-//   run contract.js          — scan every server reachable from home
-//   run contract.js <host>   — only look at <host>
+//   run contract.js               — one pass over every server reachable
+//                                   from home, then exit
+//   run contract.js <host>        — only look at <host>
+//   run contract.js watch [min]   — keep watching (default: every 5 min);
+//                                   start.js launches this automatically on
+//                                   BN1, so new contracts get solved within
+//                                   minutes of spawning
 //
 // Every solver is ported 1:1 from the official game source
 // (bitburner-src/src/CodingContract/contracts/*.ts), including the answer
@@ -16,11 +21,11 @@
 // (string answers are run through the type's convertAnswer; native values go
 // straight to validateAnswer). Failed attempts burn a try, and a contract
 // self-destructs when its tries run out — so unknown types are skipped
-// instead of guessed at.
+// instead of guessed at, and a contract that fails once is never retried
+// (until the script is restarted).
 //
 // RAM: ~22 GB (1.6 base + scan 0.2 + ls 0.2 + getContractType 5 + getData 5
-// + attempt 10). Run it manually whenever contracts exist; it is not part of
-// the start.js component set.
+// + attempt 10). Not part of the farm — placed like any other component.
 
 // --------------------------------------------------------------------------
 // Solvers, keyed by the exact CodingContractName strings getContractType
@@ -77,10 +82,37 @@ export function solveContract(type, data) {
 // --------------------------------------------------------------------------
 
 export async function main(ns) {
-  const only = ns.args[0]
+  const watch = ns.args[0] === 'watch'
+  const intervalMs = watch ? Math.max(1, Number(ns.args[1]) || 5) * 60000 : 0
+  const only = watch ? null : ns.args[0]
+  // Contracts that failed once are never retried this run: wrong answers burn
+  // tries, and a contract self-destructs at max tries. Restarting clears it.
+  const failed = new Set()
+
+  if (watch) {
+    ns.tprint(`contract.js: watching for contracts every ${intervalMs / 60000} min (kill contract.js to stop)`)
+  }
+
+  for (;;) {
+    const { solved, failedCount, skipped } = await solvePass(ns, only, failed)
+    // Quiet when there is nothing to report (watch mode passes every few
+    // minutes; only interesting events reach the terminal). One-shot runs
+    // always print the summary.
+    if (!watch || solved > 0 || failedCount > 0 || skipped > 0) {
+      ns.tprint(`contracts: ${solved} solved, ${failedCount} failed, ${skipped} skipped (no solver)`)
+    }
+    if (!watch) break
+    await ns.sleep(intervalMs)
+  }
+}
+
+// One scan+solve pass over `only` (or the whole network). Returns counts for
+// the summary line; `failed` (host/file keys) accumulates across passes in
+// watch mode so rejected contracts are not retried.
+async function solvePass(ns, only, failed) {
   const hosts = only ? [only] : scanNetwork(ns)
   let solved = 0
-  let failed = 0
+  let failedCount = 0
   let skipped = 0
 
   for (const host of hosts) {
@@ -91,6 +123,9 @@ export async function main(ns) {
       continue // server gone / unreachable
     }
     for (const file of files) {
+      const key = `${host}/${file}`
+      if (failed.has(key)) continue
+
       let type
       let data
       try {
@@ -102,7 +137,8 @@ export async function main(ns) {
 
       const solve = SOLVERS[type]
       if (!solve) {
-        ns.tprint(`SKIP   ${host}/${file} [${type}]: no solver for this type`)
+        ns.tprint(`SKIP   ${key} [${type}]: no solver for this type`)
+        failed.add(key) // don't re-report every pass
         skipped++
         continue
       }
@@ -111,30 +147,33 @@ export async function main(ns) {
       try {
         answer = solve(data)
       } catch (err) {
-        ns.tprint(`ERROR  ${host}/${file} [${type}]: solver threw: ${err}`)
-        failed++
+        ns.tprint(`ERROR  ${key} [${type}]: solver threw: ${err}`)
+        failed.add(key)
+        failedCount++
         continue
       }
 
       try {
         const reward = ns.codingcontract.attempt(answer, file, host)
         if (reward) {
-          ns.tprint(`SOLVED ${host}/${file} [${type}]: ${reward}`)
+          ns.tprint(`SOLVED ${key} [${type}]: ${reward}`)
           solved++
         } else {
-          ns.tprint(`FAILED ${host}/${file} [${type}]: answer rejected (try burned)`)
-          failed++
+          ns.tprint(`FAILED ${key} [${type}]: answer rejected (try burned)`)
+          failed.add(key)
+          failedCount++
         }
       } catch (err) {
         // attempt() throws on invalid answer format or missing contract —
         // neither burns a try when the format is the problem.
-        ns.tprint(`ERROR  ${host}/${file} [${type}]: attempt threw: ${err}`)
-        failed++
+        ns.tprint(`ERROR  ${key} [${type}]: attempt threw: ${err}`)
+        failed.add(key)
+        failedCount++
       }
     }
   }
 
-  ns.tprint(`contracts: ${solved} solved, ${failed} failed, ${skipped} skipped (no solver)`)
+  return { solved, failedCount, skipped }
 }
 
 // BFS over the network from home.
