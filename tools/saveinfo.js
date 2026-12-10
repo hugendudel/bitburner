@@ -106,7 +106,12 @@ async function main() {
   for (const [name, wrapped] of Object.entries(servers || {})) {
     const s = unwrap(wrapped) || {}
     const scripts = s.runningScripts || []
-    const used = scripts.reduce((sum, r) => sum + unwrap(r)?.ramUsage || 0, 0)
+    // The save stores ramUsage PER THREAD (total = ramUsage * threads, see
+    // Terminal/commands/top.ts + killWorkerScript.ts in bitburner-src).
+    const used = scripts.reduce((sum, r) => {
+      const rs = unwrap(r) || {}
+      return sum + (rs.ramUsage || 0) * (rs.threads || 1)
+    }, 0)
     rows.push({
       name,
       maxRam: s.maxRam,
@@ -122,9 +127,10 @@ async function main() {
     }
     for (const r of scripts) {
       const rs = unwrap(r) || {}
+      const total = (rs.ramUsage || 0) * (rs.threads || 1)
       running.push(
         `${name}: ${rs.filename}${(rs.args || []).length ? ' ' + rs.args.join(' ') : ''}` +
-          ` x${rs.threads} (${rs.ramUsage} GB)`,
+          ` x${rs.threads} (${Math.round(total * 10) / 10} GB)`,
       )
     }
   }
